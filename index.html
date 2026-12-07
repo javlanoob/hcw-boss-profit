@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HCW boss profit</title>
+<style>
+  :root {
+    --bg: #141414; --card: #1c1c1b; --card2: #222220; --text: #e6e3dc; --muted: #8c8981; --faint: #5e5c57;
+    --line: #2e2d2a; --line2: #242422; --accent: #63a86a; --accent2: #2f5934; color-scheme: dark;
+    --always: #7fd6d6; --common: #72d072; --uncommon: #e4cf4c; --rare: #f0904a; --vrare: #f06a6a;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body { margin: 0 auto; max-width: 1100px; padding: 28px 22px 60px; color: var(--text);
+         font: 14px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  a { color: var(--accent); }
+  a.item { color: inherit; text-decoration: none; }
+  a.item:hover { color: var(--accent); }
+  .muted { color: var(--muted); }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* header */
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; }
+  h1 { font-size: 24px; margin: 0; font-weight: 700; letter-spacing: -.2px; }
+  header p { margin: 2px 0 0; color: var(--muted); }
+  .controls { display: flex; gap: 14px; align-items: flex-end; }
+  .controls label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .controls input { width: 80px; padding: 6px 8px; font: inherit; color: inherit; background: var(--card);
+    border: 1px solid #3a3936; border-radius: 6px; }
+  .controls input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
+  .seg { display: inline-flex; background: var(--card); border: 1px solid #3a3936; border-radius: 6px; padding: 2px; }
+  .seg button { font: inherit; border: 0; background: none; color: var(--muted); padding: 4px 12px; border-radius: 4px; cursor: pointer; }
+  .seg button.on { background: var(--accent2); color: #fff; }
+  #status { font-size: 12px; color: var(--faint); margin: 10px 0 0; }
+
+  /* boss cards */
+  .bosses { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 22px; }
+  @media (max-width: 760px) { .bosses { grid-template-columns: 1fr; } }
+  .boss { position: relative; text-align: left; font: inherit; color: inherit; cursor: pointer; padding: 16px 16px 14px;
+          background: var(--card); border: 1px solid var(--line); border-radius: 10px; display: grid;
+          grid-template-columns: 1fr 84px; gap: 2px 10px; transition: border-color .15s, background .15s; }
+  .boss:hover { border-color: #45443f; background: var(--card2); }
+  .boss.on { border-color: var(--accent); background: #1b231c; box-shadow: 0 0 0 1px var(--accent) inset; }
+  .boss .npc { grid-row: 1 / 4; grid-column: 2; width: 84px; height: 84px; object-fit: contain; align-self: center;
+               filter: drop-shadow(0 2px 6px rgba(0,0,0,.6)); }
+  .boss .bname { font-weight: 650; font-size: 15px; display: flex; gap: 8px; align-items: center; }
+  .badge { font-size: 10px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: #0f1a10;
+           background: var(--accent); padding: 1px 6px; border-radius: 3px; }
+  .boss .big { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; margin-top: 4px; }
+  .boss .big small { font-size: 13px; font-weight: 500; color: var(--muted); margin-left: 3px; }
+  .boss .hr { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .boss .hr b { color: var(--text); font-weight: 600; }
+  .split { grid-column: 1 / 3; display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: #2b2a27; margin-top: 12px; }
+  .split .u { background: #c9a050; } .split .n { background: var(--accent); }
+  .boss .leg { grid-column: 1 / 3; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; margin-top: 5px; font-variant-numeric: tabular-nums; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }
+
+  /* detail */
+  .detail { margin-top: 30px; }
+  .dhead { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+  .dhead h2 { font-size: 20px; margin: 0; font-weight: 700; }
+  .stats { display: flex; gap: 22px; flex-wrap: wrap; margin-left: auto; font-variant-numeric: tabular-nums; }
+  .stat { text-align: right; }
+  .stat .k { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+  .stat .v { font-size: 16px; font-weight: 650; }
+  .bar-row { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  .bar-row a { cursor: pointer; }
+
+  /* drops table */
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  .tablewrap { overflow-x: auto; }
+  table.drops { min-width: 820px; }
+  table.drops thead th { position: sticky; top: 0; z-index: 2; background: var(--bg); font-size: 11px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: .5px; color: var(--muted); padding: 10px 8px 6px; text-align: right;
+    border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th.l, td.l { text-align: left !important; }
+  th[data-k] { cursor: pointer; user-select: none; }
+  th[data-k]:hover, th.sorted { color: var(--text) !important; }
+  th[data-k]::after { content: attr(data-dir); font-size: 9px; margin-left: 3px; }
+  table.drops td { padding: 4px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line2); height: 38px; }
+  table.drops tbody tr.row:hover td { background: #1a1a19; }
+  td.ck { width: 34px; padding: 0 0 0 10px !important; }
+  td.ic { width: 44px; text-align: center !important; padding: 2px 4px !important; }
+  td.ic img { max-width: 32px; max-height: 32px; vertical-align: middle; }
+  td.name { font-weight: 500; }
+  .noted { color: var(--faint); font-size: 12px; margin-left: 3px; }
+  tr.sechead td { background: var(--card); border-bottom: 1px solid var(--line); border-top: 14px solid var(--bg); height: auto; padding: 9px 10px; text-align: left; }
+  .sh { display: flex; align-items: center; gap: 12px; }
+  .sh .sname { font-weight: 650; font-size: 14px; }
+  .sh .snote { color: var(--muted); font-size: 12px; white-space: normal; }
+  .sh .ssum { margin-left: auto; font-size: 13px; color: var(--muted); }
+  .sh .ssum b { color: var(--text); font-weight: 600; }
+  tr.sechead.off .sname { color: var(--muted); text-decoration: line-through; }
+  tr.off td:not(.ck) { opacity: .3; }
+  tr.dim td.name, tr.dim td.num { color: var(--faint); }
+
+  /* rarity pills */
+  .rar { display: inline-block; min-width: 62px; text-align: center; padding: 1px 7px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+  .r-always { color: var(--always); background: rgba(127,214,214,.1); }
+  .r-common { color: var(--common); background: rgba(114,208,114,.1); }
+  .r-uncommon { color: var(--uncommon); background: rgba(228,207,76,.1); }
+  .r-rare { color: var(--rare); background: rgba(240,144,74,.1); }
+  .r-vrare { color: var(--vrare); background: rgba(240,106,106,.12); }
+
+  /* share bar */
+  .share { display: flex; align-items: center; gap: 8px; justify-content: flex-start; }
+  .share .t { width: 64px; height: 5px; background: #2b2a27; border-radius: 3px; overflow: hidden; flex: none; }
+  .share .f { height: 100%; background: var(--accent); }
+  .share span { width: 44px; text-align: right; color: var(--muted); font-size: 12px; }
+  td.spike, td.drop, td.slow { cursor: help; }
+  td.spike { color: #ff9f43; }
+  td.drop { color: #5fa8ff; }
+  td.slow { color: #c9a050; }
+  td.vol { color: var(--muted); }
+
+  /* switch */
+  input.sw { appearance: none; -webkit-appearance: none; width: 26px; height: 15px; border-radius: 8px; background: #3a3936;
+             position: relative; cursor: pointer; margin: 0; vertical-align: middle; transition: background .15s; flex: none; }
+  input.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%;
+                    background: #9a978f; transition: transform .15s, background .15s; }
+  input.sw:checked { background: var(--accent2); }
+  input.sw:checked::after { transform: translateX(11px); background: #cfe9d1; }
+  input.sw:disabled { opacity: .35; cursor: default; }
+  input.sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  footer { margin-top: 44px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  footer p { margin: 0 0 6px; }
+  .err { color: var(--vrare); }
+
+  /* v4: whole-game browser */
+  .bosses { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); margin-top: 0; }
+  @media (max-width: 760px) { .bosses { grid-template-columns: 1fr; } }
+  .boss .x { position: absolute; top: 4px; right: 6px; width: 22px; height: 22px; border: 0; border-radius: 4px; background: none;
+             color: var(--faint); font-size: 16px; line-height: 1; cursor: pointer; opacity: 0; transition: opacity .15s; }
+  .boss:hover .x, .boss:focus-within .x { opacity: 1; }
+  .boss .x:hover { color: var(--text); background: #2f2e2b; }
+  .boss .top { grid-column: 1 / 3; font-size: 12px; color: var(--muted); margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .boss .bname .ver, .dhead .ver { color: var(--muted); font-weight: 400; }
+  .label { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; text-transform: uppercase;
+           letter-spacing: .5px; color: var(--muted); margin: 24px 0 8px; }
+  .label span:last-child { text-transform: none; letter-spacing: 0; color: var(--faint); }
+  .empty { border: 1px dashed var(--line); border-radius: 10px; padding: 18px; color: var(--muted); text-align: center; }
+  .dhead h2 a { color: inherit; text-decoration: none; }
+  .dhead h2 a:hover { color: var(--accent); }
+  .pinbtn { font: inherit; font-size: 12px; border: 1px solid #3a3936; background: var(--card); color: var(--text); border-radius: 6px;
+            padding: 3px 10px; cursor: pointer; align-self: center; }
+  .pinbtn:hover { border-color: #55534e; }
+  .pinbtn.on { border-color: var(--accent2); color: var(--accent); }
+  .r-unknown { color: var(--muted); background: rgba(255,255,255,.05); }
+  .rolls { color: var(--faint); font-size: 12px; margin-left: 4px; }
+
+  .browse { margin-top: 40px; }
+  .filters { margin-left: auto; display: flex; gap: 8px; align-self: center; }
+  .filters input, .filters select { padding: 6px 10px; font: inherit; color: inherit; background: var(--card);
+                                    border: 1px solid #3a3936; border-radius: 6px; }
+  .filters input { width: 250px; }
+  .filters input:focus, .filters select:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
+  table.rank thead th { position: sticky; top: 0; z-index: 2; background: var(--bg); font-size: 11px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: .5px; color: var(--muted); padding: 10px 8px 6px; text-align: right;
+    border-bottom: 1px solid var(--line); white-space: nowrap; }
+  table.rank td { padding: 3px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line2); height: 36px; }
+  table.rank tbody tr { cursor: pointer; }
+  table.rank tbody tr:hover td { background: #1a1a19; }
+  table.rank tbody tr.on td { background: #1b231c; }
+  table.rank td.rk { color: var(--faint); width: 40px; }
+  table.rank td.src { font-weight: 550; }
+  .tag { font-size: 11px; color: var(--muted); background: #262523; padding: 1px 7px; border-radius: 3px; text-transform: capitalize; }
+  .topd { display: flex; align-items: center; gap: 8px; overflow: hidden; max-width: 330px; }
+  .topd img { width: 26px; height: 26px; object-fit: contain; flex: none; }
+  .topd span { overflow: hidden; text-overflow: ellipsis; }
+  .topd .hit { color: var(--accent); }
+  .topd small { color: var(--faint); }
+  td.ev b { font-weight: 650; }
+  .more { text-align: center; margin-top: 12px; font-size: 13px; }
+  .more a { cursor: pointer; }
+  #status a { cursor: pointer; }
+  .seg.sm { margin-left: 10px; vertical-align: middle; text-transform: none; letter-spacing: 0; }
+  .seg.sm button { padding: 2px 9px; font-size: 11px; }
+  .kn.default { color: var(--faint); font-style: italic; }
+  .kn.custom { color: #5fa8ff; }
+  .kphrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 2px 0 12px; font-size: 13px; color: var(--muted); }
+  .kphrow input, .kphrow select { font: inherit; color: var(--text); background: var(--card); border: 1px solid #3a3936; border-radius: 6px; padding: 4px 8px; }
+  .kphrow input { width: 72px; }
+  .kphrow select { max-width: 340px; }
+  .place { font-size: 12px; font-weight: 700; color: var(--faint); font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>HCW boss profit</h1>
+    <p>Average loot per kill at Hardcore world prices</p>
+  </div>
+  <div class="controls">
+    <div>
+      <label for="kph" title="Used for monsters with no OSRS Wiki money making guide">Default kills / hour</label>
+      <input type="number" id="kph" min="1" max="2000" value="35" title="Used for monsters with no OSRS Wiki money making guide">
+    </div>
+    <div>
+      <label>Price</label>
+      <div class="seg" id="mode"><button data-mode="avg" class="on">6h average</button><button data-mode="last">Last sold</button></div>
+    </div>
+  </div>
+</header>
+<div id="status">Loading…</div>
+
+<div id="pinwrap" hidden><div class="label"><span>Pinned</span><span></span></div><div class="bosses" id="pinned"></div></div>
+<div class="label"><span>Most profitable bosses <span class="seg sm" id="by"><button data-by="hr">gp / hr</button><button data-by="ev">gp / kill</button></span></span><span>Pin any monster from the list below to compare it</span></div>
+<div class="bosses" id="bosses"></div>
+
+<section class="detail">
+  <div class="dhead"><h2 id="bossTitle"></h2><button class="pinbtn" id="pin"></button><div class="stats" id="stats"></div></div>
+  <div class="kphrow" id="kphrow"></div>
+  <div class="bar-row">
+    <span id="dnote">Toggle an item or section to leave it out of gp/kill (applies everywhere). Click a column to sort.</span>
+    <span><a id="resetSort" hidden>Wiki order</a> <a id="showAll" hidden>Show all items</a></span>
+  </div>
+  <div class="tablewrap"><table class="drops" id="drops"></table></div>
+</section>
+
+<section class="browse" id="browse">
+  <div class="dhead">
+    <h2>All drop sources</h2><span class="muted" id="rankCount"></span>
+    <div class="filters">
+      <input type="search" id="q" placeholder="Search monster or item…" autocomplete="off" aria-label="Search monster or item">
+      <select id="type" aria-label="Drop type"></select>
+    </div>
+  </div>
+  <div class="tablewrap"><table class="rank" id="rank"></table></div>
+  <div class="more"><a id="more" hidden>Show more</a></div>
+</section>
+
+<footer>
+  <p>Drop tables come from the <a href="https://oldschool.runescape.wiki/" target=_blank rel=noopener>OSRS Wiki</a> and are cached for a week. Prices come from the <a href="https://prices.runescape.wiki/osrs-hc" target=_blank rel=noopener>HCW price API</a>. Item names link to their HCW price page.</p>
+  <p>Per kill = quantity × rarity × rolls × price. Ranges like 5–6 use the middle. Shared tables (rare drop table, gems, herbs, seeds) are included. Drops with no fixed rate ("Varies", "Rare") and untradeable items count as 0.</p>
+  <p>Hidden items apply everywhere. Hidden sections apply to monsters whose wiki page has been opened or pinned, because sections come from the page itself.</p>
+  <p>Price colours: <span style="color:#ff9f43">orange</span> = last sale ≥25% above the 6h average, <span style="color:#5fa8ff">blue</span> = ≥25% below, <span style="color:#c9a050">gold sold/day</span> = expensive item that trades 5 or fewer times a day. Hover for details.</p>
+</footer>
+
+<script>
+const API = "https://prices.runescape.wiki/api/v2/osrs-hc";
+const WIKI = "https://oldschool.runescape.wiki";
+const SPIKE = 0.25, PAGE = 5000, CACHE_DAYS = 7, CACHE_KEY = "/drops-v1", GUIDE_KEY = "/mmg-v1";
+const S = { src: "", sort: "ord", dir: 1, q: "", type: "bosses", rsort: "hr", rdir: -1, shown: 30, by: "hr" };
+const HIDE = { items: new Set(), secs: new Set() };
+const secKey = sec => /^uniques?$/i.test(sec) ? "Uniques" : sec;
+const isUni = sec => /^uniques?$/i.test(sec);
+let PINS = [], BOSSPAGES = new Set(), GUIDES = {}, KPHSET = {}, MODE = "avg", FETCHED = 0;
+let MAP = {}, P6 = {}, V24 = {}, LAST = {}, PC = {};
+let SRC = {}, BYPAGE = {};
+const PAGES = {};   // page -> { ready, notes, img: {ver: file}, loading }
+
+const $ = id => document.getElementById(id);
+const fmt = n => Math.round(n).toLocaleString("en-US");
+const short = n => Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(2) + "m" : Math.abs(n) >= 1e3 ? (n / 1e3).toFixed(1) + "k" : fmt(n);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const imgUrl = file => `${WIKI}/images/${encodeURIComponent(file.replace(/ /g, "_"))}`;
+const wikiUrl = page => `${WIKI}/w/${encodeURIComponent(page.replace(/ /g, "_"))}`;
+const status = html => { $("status").innerHTML = html; };
+
+async function getJSON(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${r.status} ${url}`);
+  return r.json();
+}
+
+// ---- parsing helpers ----
+function parseRate(r) {
+  r = String(r).replace(/[,~]/g, "").trim();
+  if (/^always$/i.test(r)) return 1;
+  const m = r.match(/^([\d.]+)\s*\/\s*([\d.]+)/);
+  return m && +m[2] ? +m[1] / +m[2] : null;
+}
+
+// ---- drop data (wiki bucket, all sources) ----
+async function fetchBucket(off) {
+  const q = `bucket('dropsline').select('page_name','drop_json').limit(${PAGE}).offset(${off}).run()`;
+  const j = await getJSON(`${WIKI}/api.php?action=bucket&format=json&origin=*&query=${encodeURIComponent(q)}`);
+  if (j.error) throw new Error(j.error);
+  return j.bucket || [];
+}
+function compact(b) {
+  const d = JSON.parse(b.drop_json);
+  return [d["Dropped from"] || b.page_name, b.page_name, d["Drop type"] || "other", parseInt(d["Drop level"]) || 0, d["Dropped item"] || "",
+          String(d["Drop Quantity"] ?? "1"), d["Quantity Low"] ?? null, d["Quantity High"] ?? null, String(d.Rarity || ""),
+          +d.Rolls || 1, String(d["Alt Rarity"] || ""), d.Approx ? 1 : 0];
+}
+async function loadAllDrops(force) {
+  let cache = null;
+  try { cache = await caches.open("hcw-drops"); } catch {}
+  if (cache && !force) {
+    const hit = await cache.match(CACHE_KEY);
+    if (hit) { const j = await hit.json(); if (Date.now() - j.t < CACHE_DAYS * 864e5 && j.rows?.length) return j; }
+  }
+  const rows = []; let off = 0, batch = 9, done = 0;
+  for (;;) {
+    const offs = Array.from({ length: batch }, (_, i) => off + i * PAGE);
+    const parts = await Promise.all(offs.map(o => fetchBucket(o).then(b => {
+      done++; status(`Downloading drop tables from the OSRS Wiki… ${done} / ${Math.max(done, 9)}`); return b;
+    })));
+    for (const p of parts) for (const b of p) rows.push(compact(b));
+    if (parts.some(p => p.length < PAGE)) break;
+    off += batch * PAGE; batch = 3;
+  }
+  const j = { t: Date.now(), rows };
+  if (cache) try { await cache.put(CACHE_KEY, new Response(JSON.stringify(j))); } catch {}
+  return j;
+}
+// ---- kills per hour from the wiki's money making guides ----
+async function loadGuides(force) {
+  let cache = null;
+  try { cache = await caches.open("hcw-drops"); } catch {}
+  if (cache && !force) {
+    const hit = await cache.match(GUIDE_KEY);
+    if (hit) { const j = await hit.json(); if (Date.now() - j.t < CACHE_DAYS * 864e5 && j.rows?.length) return j.rows; }
+  }
+  const q = "bucket('money_making_guide').select('page_name','json').limit(5000).run()";
+  const j = await getJSON(`${WIKI}/api.php?action=bucket&format=json&origin=*&query=${encodeURIComponent(q)}`);
+  const rows = [];
+  for (const b of j.bucket || []) {
+    try {
+      const d = JSON.parse(b.json), kph = +d.prices?.default_kph;
+      if (d.prices?.kph_text !== "Kills per hour" || !(kph > 0)) continue;
+      const links = [...String(d.activity || "").matchAll(/\[\[([^\]|#]+)/g)].map(m => m[1].trim());
+      rows.push([b.page_name, kph, links]);
+    } catch {}
+  }
+  if (cache) try { await cache.put(GUIDE_KEY, new Response(JSON.stringify({ t: Date.now(), rows }))); } catch {}
+  return rows;
+}
+function indexGuides(rows) {
+  GUIDES = {};
+  const pages = {}; for (const p in BYPAGE) pages[p.toLowerCase()] = p;
+  const ALIAS = { "barrows": "Chest (Barrows)", "the gauntlet": "Reward Chest (The Gauntlet)", "monkey": "Monkey (monster)",
+                  "monks of zamorak": "Monk of Zamorak" };
+  for (const [title, kph, links] of rows) for (const l of /Rex only/.test(title) ? ["Dagannoth Rex"] : links) {
+    const k = (ALIAS[l.toLowerCase()] || l).toLowerCase();
+    const p = pages[k] || pages[k.replace(/ies$/, "y")] || pages[k.replace(/es$/, "")] || pages[k.replace(/s$/, "")];
+    if (p) { (GUIDES[p] ??= []).push({ title, kph, name: title.replace(/^Money making guide\//, "") }); break; }
+  }
+}
+// kills/hr for a source: your own number, else the chosen wiki guide, else the default
+function kphOf(src, def, auto) {
+  const g = /contract/i.test(src.ver) ? [] : GUIDES[src.page] || [], o = auto ? undefined : KPHSET[src.key];
+  if (o?.c) return { kph: o.c, how: "custom", g };
+  if (o === -1) return { kph: def, how: "default", g };
+  const pref = src.ver ? g.findIndex(x => x.name.toLowerCase().includes(src.ver.toLowerCase())) : -1;
+  const i = typeof o === "number" && g[o] ? o : Math.max(pref, 0);
+  return g[i] ? { kph: g[i].kph, how: "guide", guide: g[i], i, g } : { kph: def, how: "default", g };
+}
+
+function indexDrops(rows) {
+  SRC = {}; BYPAGE = {};
+  rows.forEach((r, i) => {
+    const [key, page, type, lvl, item, qText, qLo, qHi, rar, rolls, alt, approx] = r;
+    let s = SRC[key];
+    if (!s) {
+      const k = key.indexOf("#");
+      s = SRC[key] = { key, name: k < 0 ? key : key.slice(0, k), ver: k < 0 ? "" : key.slice(k + 1), page, type, lvl, rows: [] };
+      (BYPAGE[page] ??= []).push(s);
+    }
+    if (!s.lvl && lvl) s.lvl = lvl;
+    s.rows.push({ ord: s.rows.length, pi: i, name: item, qtyText: qText.replace(/\s*\(noted\)/i, ""), noted: /noted/i.test(qText),
+                  qty: qLo == null ? null : (qLo + (qHi ?? qLo)) / 2, rate: parseRate(rar), rateText: rar, rolls, alt, approx, sec: "" });
+  });
+}
+
+// ---- wiki page: sections, notes, image ----
+const norm = s => s.toLowerCase().replace(/[^a-z0-9()]+/g, " ").trim();
+// Read sections from the rendered page: shared tables are already expanded there, so rows line up one to one.
+function pageRows(html, notes) {
+  const doc = new DOMParser().parseFromString(html, "text/html"), out = [];
+  let sec = "", seen = false;
+  for (const el of doc.querySelectorAll("h2, h3, h4, h5, table.item-drops, p")) {
+    if (/^H\d$/.test(el.tagName)) { sec = el.textContent.trim(); seen = false; continue; }
+    if (el.tagName === "P") {
+      const i = el.querySelector("i");
+      if (sec && !seen && !notes[sec] && i && i.textContent.trim() === el.textContent.trim()) notes[sec] = el.textContent.replace(/\[\w+\]/g, "").trim();
+      continue;
+    }
+    seen = true;
+    for (const td of el.querySelectorAll("td.item-col")) {
+      td.querySelectorAll("sup, .noted").forEach(x => x.remove());
+      out.push({ name: norm(td.textContent.replace(/\(noted\)|\(m\)/gi, "")), sec });
+    }
+  }
+  return out;
+}
+function align(page, hrows) {
+  const rows = (BYPAGE[page] || []).flatMap(s => s.rows).sort((a, b) => a.pi - b.pi);
+  let p = 0, cur = hrows[0]?.sec || "";
+  for (const r of rows) {
+    const name = norm(r.name);
+    let j = -1;
+    for (let i = p; i < hrows.length; i++) if (hrows[i].name === name) { j = i; break; }
+    if (j >= 0) { cur = hrows[j].sec; p = j + 1; }
+    r.sec = cur;
+  }
+}
+function loadPage(page) {
+  if (PAGES[page]) return PAGES[page].loading;
+  const P = PAGES[page] = { ready: false, notes: {}, img: {} };
+  P.loading = getJSON(`${WIKI}/api.php?action=parse&page=${encodeURIComponent(page)}&prop=wikitext|text&redirects=1&format=json&formatversion=2&origin=*`)
+    .then(j => {
+      const wt = j.parse?.wikitext || "";
+      const vers = {};
+      for (const m of wt.matchAll(/\|\s*version(\d*)\s*=\s*([^|\n}]+)/gi)) vers[m[1]] = m[2].trim();
+      for (const m of wt.matchAll(/\|\s*image(\d*)\s*=\s*\[\[File:([^\]|]+)/gi)) {
+        const v = vers[m[1]] ?? ""; P.img[v] ??= m[2].trim(); P.img[""] ??= m[2].trim();
+      }
+      const hrows = pageRows(j.parse?.text || "", P.notes);
+      if (hrows.length) align(page, hrows);
+      P.ready = true;
+    })
+    .catch(() => { P.ready = true; });
+  return P.loading;
+}
+const srcImg = s => { const P = PAGES[s.page]; return P && (P.img[s.ver] || P.img[""]); };
+
+// ---- prices ----
+function priceOf(name, mode) {
+  if (name === "Coins") return { p: 1, vol: null };
+  const id = MAP[name.toLowerCase()]?.id; if (id == null) return { p: null };
+  const a = P6[id] || {}, l = LAST[id] || {}, v = V24[id] || {};
+  const avg = [a.avgHighPrice, a.avgLowPrice].filter(Boolean);
+  const mid = avg.length ? avg.reduce((x, y) => x + y) / avg.length : null;
+  let last = null;
+  if (l.high || l.low) last = (l.highTime || 0) >= (l.lowTime || 0) ? (l.high || l.low) : (l.low || l.high);
+  const vol = (v.highPriceVolume || 0) + (v.lowPriceVolume || 0);
+  const p = mode === "last" ? (last ?? mid) : (mid ?? last);
+  return { p, vol, mid, last, id };
+}
+const price = name => PC[name] ??= priceOf(name, MODE);
+const isHidden = d => HIDE.items.has(d.name) || (d.sec && HIDE.secs.has(secKey(d.sec)));
+const rowEV = d => {
+  if (d.rate == null || d.qty == null || isHidden(d)) return 0;
+  const p = price(d.name).p;
+  return p == null ? 0 : p * d.qty * d.rate * d.rolls;
+};
+function srcTotals(s) {
+  let ev = 0, uni = 0, top = null, topEv = 0;
+  for (const d of s.rows) {
+    const v = rowEV(d); if (!v) continue;
+    ev += v; if (isUni(d.sec)) uni += v;
+    if (v > topEv) { topEv = v; top = d; }
+  }
+  return { ev, uni, common: ev - uni, top, topEv };
+}
+function valueRows(s) {
+  return s.rows.map(d => {
+    const r = { ...d, ...price(d.name) };
+    r.unit = r.p;
+    r.secOff = !!d.sec && HIDE.secs.has(secKey(d.sec));
+    r.hidden = r.secOff || HIDE.items.has(d.name);
+    r.ev = rowEV(d);
+    r.total = r.p == null || r.qty == null ? null : r.p * r.qty;
+    return r;
+  });
+}
+
+// ---- rendering ----
+function icon(name, cls = "") {
+  const m = MAP[name.toLowerCase()];
+  let file = m?.icon || name + ".png";
+  if (name === "Coins") file = "Coins 10000.png";
+  if (/^Clue scroll/.test(name)) file = name + ".png";
+  return `<img ${cls} src="${imgUrl(file)}" alt="" onerror="this.style.visibility='hidden'">`;
+}
+function link(r) {
+  const id = MAP[r.name.toLowerCase()]?.id;
+  const href = id != null && r.name !== "Coins" ? `https://prices.runescape.wiki/osrs-hc/item/${id}` : wikiUrl(r.name);
+  return `<a class="item" href="${href}" target=_blank rel=noopener>${esc(r.name)}</a>`;
+}
+const srcName = s => `${esc(s.name)}${s.ver ? ` <span class=ver>(${esc(s.ver)})</span>` : ""}`;
+function rateStr(x) {
+  if (x >= 1) return "Always";
+  const d = 1 / x;
+  return "1/" + (d >= 100 ? fmt(d) : d.toFixed(d % 1 ? 1 : 0).replace(/\.0$/, ""));
+}
+function rarClass(x) {
+  return x == null ? "r-unknown" : x >= 1 ? "r-always" : x >= 1 / 25 ? "r-common" : x >= 1 / 99.99 ? "r-uncommon" : x >= 1 / 999.99 ? "r-rare" : "r-vrare";
+}
+function priceCell(r) {
+  if (r.unit == null) return `<td class=num>—</td>`;
+  const q = r.qty ?? 1, stack = r.unit * q, each = q !== 1 ? `${fmt(r.unit)} each` : "";
+  if (r.mid != null && r.last != null && r.name !== "Coins") {
+    const ch = r.last / r.mid - 1;
+    if (Math.abs(ch) >= SPIKE) {
+      const t = `Last sold ${fmt(r.last)} is ${Math.round(Math.abs(ch) * 100)}% ${ch > 0 ? "above" : "below"} the 6h average ${fmt(r.mid)}${each ? ". " + each : ""}`;
+      return `<td class="num ${ch > 0 ? "spike" : "drop"}" title="${t}">${fmt(stack)}</td>`;
+    }
+  }
+  return `<td class=num ${each ? `title="${each}"` : ""}>${fmt(stack)}</td>`;
+}
+function volCell(r) {
+  if (r.vol == null || r.unit == null) return `<td class="num vol">—</td>`;
+  if (r.unit >= 1e6 && r.vol <= 5) return `<td class="num slow" title="Expensive and slow to sell: may need undercutting">${fmt(r.vol)}</td>`;
+  return `<td class="num vol">${fmt(r.vol)}</td>`;
+}
+
+const isBoss = s => BOSSPAGES.has(s.page) && !/contract/i.test(s.ver);
+function totals(src, s) {
+  const t = srcTotals(src), k = kphOf(src, s.kph);
+  return { s: src, ...t, k, hr: t.ev * k.kph };
+}
+function topBosses(n, s = settings()) {
+  return Object.values(SRC).filter(x => isBoss(x) && !PINS.includes(x.key))
+    .map(x => totals(x, s)).sort((a, b) => b[S.by] - a[S.by]).slice(0, n);
+}
+const kphNote = k => k.how === "guide" ? `${k.kph} kills/hr from the wiki guide "${k.guide.name}"` : k.how === "custom" ? `${k.kph} kills/hr (your number)` : `${k.kph} kills/hr (default: no wiki guide)`;
+function cardsHtml(res, s, pinned) {
+  const best = Math.max(...res.map(r => r[S.by]));
+  return res.map((r, i) => {
+    const u = r.ev ? r.uni / r.ev * 100 : 0, img = srcImg(r.s);
+    const leg = r.uni
+      ? `<div class=leg><span><span class=dot style="background:#c9a050"></span>Uniques ${short(r.uni)}</span><span><span class=dot style="background:var(--accent)"></span>Drops ${short(r.common)}</span></div>`
+      : `<div class=top>${r.top ? `Top drop: ${esc(r.top.name)} · ${short(r.topEv)}` : "No tradeable drops"}</div>`;
+    const badge = pinned ? (res.length > 1 && r[S.by] === best && r.ev > 0 ? '<span class=badge>Best</span>' : "") : `<span class=place>#${i + 1}</span>`;
+    return `<div class="boss ${r.s.key === S.src ? "on" : ""}" role=button tabindex=0 data-open="${esc(r.s.key)}">
+      ${pinned ? `<button class=x data-unpin="${esc(r.s.key)}" title="Unpin" aria-label="Unpin ${esc(r.s.key)}">×</button>` : ""}
+      ${img ? `<img class=npc src="${imgUrl(img)}" alt="" onerror="this.style.visibility='hidden'">` : ""}
+      <div class=bname>${pinned ? "" : badge}<span>${srcName(r.s)}</span>${pinned ? badge : ""}</div>
+      ${S.by === "hr"
+        ? `<div class=big>${short(r.hr)}<small>gp / hr</small></div>
+      <div class=hr title="${esc(kphNote(r.k))}"><b>${short(r.ev)}</b> gp / kill · <span class="kn ${r.k.how}">${r.k.kph} kills/hr</span></div>`
+        : `<div class=big>${short(r.ev)}<small>gp / kill</small></div>
+      <div class=hr title="${esc(kphNote(r.k))}"><b>${short(r.hr)}</b> gp / hr · <span class="kn ${r.k.how}">${r.k.kph} kills/hr</span></div>`}
+      ${r.uni ? `<div class=split><div class=u style="width:${u}%"></div><div class=n style="width:${100 - u}%"></div></div>` : ""}
+      ${leg}
+    </div>`;
+  }).join("");
+}
+function renderCards(s) {
+  const pins = PINS.filter(k => SRC[k]).map(k => totals(SRC[k], s));
+  $("pinwrap").hidden = !pins.length;
+  $("pinned").innerHTML = cardsHtml(pins, s, true);
+  const top = topBosses(6, s);
+  $("bosses").innerHTML = top.length ? cardsHtml(top, s, false) : `<div class=empty>Boss list unavailable.</div>`;
+}
+
+function renderDetail(s) {
+  const src = SRC[S.src]; if (!src) return;
+  const rows = valueRows(src), t = srcTotals(src), P = PAGES[src.page];
+  $("bossTitle").innerHTML = `<a href="${wikiUrl(src.page)}" target=_blank rel=noopener title="Open on the OSRS Wiki">${srcName(src)}</a>`;
+  const pinned = PINS.includes(src.key);
+  $("pin").textContent = pinned ? "Pinned ✓" : "Pin";
+  $("pin").classList.toggle("on", pinned);
+  const uniRate = rows.filter(r => isUni(r.sec) && r.rate).reduce((a, r) => a + r.rate * r.rolls, 0);
+  const stat = (k, v, title = "") => `<div class=stat ${title ? `title="${title}"` : ""}><div class=k>${k}</div><div class=v>${v}</div></div>`;
+  const k = kphOf(src, s.kph);
+  $("stats").innerHTML = stat("Per kill", fmt(t.ev)) + stat("Per hour", short(t.ev * k.kph), esc(kphNote(k))) +
+    (src.lvl ? stat(src.type === "combat" ? "Combat" : "Level", src.lvl) : "") +
+    (uniRate ? stat("Uniques", t.ev ? Math.round(t.uni / t.ev * 100) + "%" : "0%", "Share of loot value from the unique table") +
+               stat("Unique every", `~${(1 / uniRate / k.kph).toFixed(1)} h`, `1/${(1 / uniRate).toFixed(1)} per kill at ${k.kph} kills/hr`) : "");
+  const opts = k.g.map((g, i) => `<option value=${i} ${k.how === "guide" && k.i === i ? "selected" : ""}>${esc(g.name)} · ${g.kph}/hr</option>`).join("") +
+    `<option value=def ${k.how === "default" ? "selected" : ""}>Default · ${s.kph}/hr</option>` + (k.how === "custom" ? `<option value=custom selected>Your number</option>` : "");
+  $("kphrow").innerHTML = `<label for=kphNum>Kills / hour</label><input type=number id=kphNum min=0.1 max=5000 step=any value="${k.kph}" title="Type your own kills per hour">
+    <select id=kphSel aria-label="Kills per hour source">${opts}</select>` +
+    (k.how === "guide" ? `<a href="${wikiUrl(k.guide.title)}" target=_blank rel=noopener>Wiki guide ↗</a>` :
+     k.how === "default" ? `<span class=muted>No wiki money making guide for this monster</span>` : "");
+  $("dnote").textContent = P?.ready === false ? "Loading sections from the wiki…" :
+    "Toggle an item or section to leave it out of gp/kill (applies everywhere). Click a column to sort.";
+
+  const max = Math.max(...rows.map(r => r.ev), 1);
+  const key = { ord: r => r.ord, name: r => r.name, qty: r => r.qty ?? -1, rate: r => r.rate ?? -1, total: r => r.total ?? -1,
+                ev: r => r.ev, vol: r => r.vol ?? -1 }[S.sort] || (r => r.ord);
+  const cols = [["", null, ""], ["", null, ""], ["Item", "name", "l"], ["Quantity", "qty", ""], ["Rarity", "rate", ""],
+                ["Price", "total", ""], ["Per kill", "ev", ""], ["Share", "ev", "l"], ["Sold / day", "vol", ""]];
+  let html = "<thead><tr>" + cols.map(([n, k, c], i) => k && i !== 7
+    ? `<th class="${c} ${S.sort === k ? "sorted" : ""}" data-k="${k}" data-dir="${S.sort === k ? (S.dir < 0 ? "▼" : "▲") : ""}">${n}</th>`
+    : `<th class="${c}">${n}</th>`).join("") + "</tr></thead>";
+
+  const notes = P?.notes || {};
+  for (const sec of [...new Set(rows.map(r => r.sec))]) {
+    const part = rows.filter(r => r.sec === sec);
+    part.sort((a, b) => { const x = key(a), y = key(b); return (x < y ? -1 : x > y ? 1 : 0) * S.dir; });
+    const sub = part.reduce((a, r) => a + r.ev, 0);
+    const sk = secKey(sec), off = !!sec && HIDE.secs.has(sk), anyValue = part.some(r => r.unit != null);
+    html += `<tbody><tr class="sechead ${off ? "off" : ""}"><td colspan=9><div class=sh>
+      ${anyValue && sec ? `<input type=checkbox class=sw data-sec="${esc(sk)}" ${off ? "" : "checked"} title="Count this section in gp/kill" aria-label="Count ${esc(sec)}">` : ""}
+      <span class=sname>${esc(sec || "Drops")}</span>${notes[sec] ? `<span class=snote>${esc(notes[sec])}</span>` : ""}
+      <span class=ssum>${sub ? `<b>${fmt(sub)}</b> / kill · ${(sub / t.ev * 100).toFixed(1)}%` : anyValue ? "0 / kill" : "untradeable"}</span></div></td></tr>`;
+    html += part.map(r => {
+      const pct = t.ev ? r.ev / t.ev * 100 : 0;
+      const sw = r.unit == null ? "" :
+        `<input type=checkbox class=sw data-item="${esc(r.name)}" ${r.hidden ? "" : "checked"} ${r.secOff ? "disabled" : ""} title="Count in gp/kill" aria-label="Count ${esc(r.name)}">`;
+      const rt = [r.rateText, r.alt && `alt ${r.alt}`, r.rolls > 1 && `rolled ${r.rolls}×`].filter(Boolean).join(" · ");
+      return `<tr class="row ${r.unit == null ? "dim" : ""} ${r.hidden ? "off" : ""}">
+        <td class=ck>${sw}</td><td class=ic>${icon(r.name)}</td>
+        <td class="l name">${link(r)}</td>
+        <td class=num>${esc(r.qtyText.replace(/\d{4,}/g, n => (+n).toLocaleString("en-US")))}${r.noted ? '<span class=noted>(noted)</span>' : ""}</td>
+        <td><span class="rar ${rarClass(r.rate)}" title="${esc(rt)}">${r.rate == null ? esc(r.rateText || "?") : (r.approx ? "~" : "") + rateStr(r.rate)}</span>${r.rolls > 1 ? `<span class=rolls>×${r.rolls}</span>` : ""}</td>
+        ${priceCell(r)}
+        <td class=num>${r.ev ? fmt(r.ev) : "—"}</td>
+        <td class=l>${r.ev ? `<div class=share><div class=t><div class=f style="width:${(r.ev / max * 100).toFixed(1)}%"></div></div><span>${pct.toFixed(1)}%</span></div>` : ""}</td>
+        ${volCell(r)}</tr>`;
+    }).join("") + "</tbody>";
+  }
+  $("drops").innerHTML = html;
+  $("resetSort").hidden = S.sort === "ord";
+}
+
+function renderTypes() {
+  const n = {};
+  for (const s of Object.values(SRC)) n[s.type] = (n[s.type] || 0) + 1;
+  const types = Object.keys(n).sort((a, b) => n[b] - n[a]);
+  const nb = Object.values(SRC).filter(isBoss).length;
+  if (S.type !== "all" && !n[S.type] && !(S.type === "bosses" && nb)) S.type = nb ? "bosses" : "all";
+  $("type").innerHTML = (nb ? `<option value=bosses>Bosses (${fmt(nb)})</option>` : "") + `<option value=all>All sources (${fmt(Object.keys(SRC).length)})</option>` +
+    types.map(t => `<option value="${esc(t)}" ${t === S.type ? "selected" : ""}>${esc(t[0].toUpperCase() + t.slice(1))} (${fmt(n[t])})</option>`).join("");
+  $("type").value = S.type;
+}
+
+function renderRank() {
+  const q = S.q.trim().toLowerCase(), st = settings();
+  let list = [];
+  for (const s of Object.values(SRC)) {
+    if (S.type === "bosses" ? !isBoss(s) : S.type !== "all" && s.type !== S.type) continue;
+    let hit = null;
+    if (q && !s.key.toLowerCase().includes(q)) {
+      hit = s.rows.find(d => d.name.toLowerCase().includes(q));
+      if (!hit) continue;
+    }
+    list.push({ hit, ...totals(s, st) });
+  }
+  const key = { name: r => r.s.key.toLowerCase(), lvl: r => r.s.lvl, ev: r => r.ev, hr: r => r.hr, kph: r => r.k.kph, hit: r => r.hit ? rowEV(r.hit) : -1 }[S.rsort] || (r => r.ev);
+  list.sort((a, b) => { const x = key(a), y = key(b); return (x < y ? -1 : x > y ? 1 : 0) * S.rdir || b.ev - a.ev; });
+  const anyHit = list.some(r => r.hit), all = S.type === "all";
+  const th = (n, k, c = "") => `<th class="${c} ${S.rsort === k ? "sorted" : ""}" data-rk="${k}" data-dir="${S.rsort === k ? (S.rdir < 0 ? "▼" : "▲") : ""}">${n}</th>`;
+  let html = `<thead><tr><th></th>${th("Source", "name", "l")}${th("Level", "lvl")}${all ? "<th class=l>Type</th>" : ""}
+    ${anyHit ? th("Matching drop", "hit", "l") : "<th class=l>Top drop</th>"}${th("gp / kill", "ev")}${th("Kills / hr", "kph")}${th("gp / hr", "hr")}</tr></thead><tbody>`;
+  html += list.slice(0, S.shown).map((r, i) => {
+    const d = r.hit || r.top, v = d ? rowEV(d) : 0;
+    const drop = d ? `<div class=topd>${icon(d.name)}<span class="${r.hit ? "hit" : ""}">${esc(d.name)}</span>
+        <small>${r.hit ? (d.rate == null ? esc(d.rateText) : rateStr(d.rate)) + (v ? " · " + short(v) : "") : r.ev ? Math.round(v / r.ev * 100) + "%" : ""}</small></div>` : `<span class=muted>—</span>`;
+    return `<tr data-open="${esc(r.s.key)}" class="${r.s.key === S.src ? "on" : ""}"><td class=rk>${i + 1}</td>
+      <td class="l src">${srcName(r.s)}</td><td class=num>${r.s.lvl || "—"}</td>${all ? `<td class=l><span class=tag>${esc(r.s.type)}</span></td>` : ""}
+      <td class=l>${drop}</td><td class="num">${r.ev ? fmt(r.ev) : "—"}</td>
+      <td class="num kn ${r.k.how}" title="${esc(kphNote(r.k))}">${r.k.kph}</td><td class="num ev"><b>${r.hr ? short(r.hr) : "—"}</b></td></tr>`;
+  }).join("") + "</tbody>";
+  if (!list.length) html += `<tbody><tr><td colspan=8 class=muted style="text-align:center;cursor:default">No matches</td></tr></tbody>`;
+  $("rank").innerHTML = html;
+  $("rankCount").textContent = `${fmt(list.length)} ${list.length === 1 ? "source" : "sources"}`;
+  $("more").hidden = list.length <= S.shown;
+  $("more").textContent = `Show more (${fmt(list.length - S.shown)} left)`;
+}
+
+function settings() { return { kph: Math.max(1, +$("kph").value || 35), mode: MODE }; }
+function save() {
+  const s = settings();
+  localStorage.setItem("wildyboss", JSON.stringify({ kph: s.kph, mode: s.mode, boss: S.src, sort: S.sort, dir: S.dir, pins: PINS, type: S.type, v: 2 }));
+  localStorage.setItem("wildykph", JSON.stringify({ set: KPHSET, by: S.by }));
+  localStorage.setItem("wildyhide", JSON.stringify({ items: [...HIDE.items], secs: [...HIDE.secs], ws: 1 }));
+}
+function render() {
+  const s = settings();
+  save();
+  $("showAll").hidden = !HIDE.items.size && !HIDE.secs.size;
+  for (const b of $("mode").children) b.classList.toggle("on", b.dataset.mode === s.mode);
+  for (const b of $("by").children) b.classList.toggle("on", b.dataset.by === S.by);
+  renderCards(s); renderDetail(s); renderRank();
+}
+function open(key, scroll) {
+  if (!SRC[key]) return;
+  S.src = key;
+  history.replaceState(null, "", "#" + encodeURIComponent(key));
+  const P = PAGES[SRC[key].page];
+  if (!P?.ready) loadPage(SRC[key].page).then(() => S.src === key && render());
+  render();
+  if (scroll) document.querySelector(".detail").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// ---- load ----
+async function load(force) {
+  try {
+    status(force ? "Refreshing drop tables…" : "Loading…");
+    const pricesP = Promise.all([`${API}/mapping`, `${API}/6h`, `${API}/24h`, `${API}/latest`].map(getJSON));
+    const bossP = getJSON(`${WIKI}/api.php?action=query&list=categorymembers&cmtitle=Category:Bosses&cmlimit=500&cmnamespace=0&format=json&formatversion=2&origin=*`)
+      .then(j => j.query.categorymembers.map(m => m.title)).catch(() => []);
+    const guideP = loadGuides(force).catch(() => []);
+    const [[map, p6, v24, last], drops, bosses, guides] = await Promise.all([pricesP, loadAllDrops(force), bossP, guideP]);
+    BOSSPAGES = new Set(bosses);
+    MAP = {}; for (const m of map) MAP[m.name.toLowerCase()] = m;
+    P6 = p6.data; V24 = v24.data; LAST = last.data; PC = {}; FETCHED = drops.t;
+    for (const k in PAGES) delete PAGES[k];
+    indexDrops(drops.rows);
+    indexGuides(guides);
+    PINS = PINS.filter(k => SRC[k]);
+    let hash = decodeURIComponent(location.hash.slice(1));
+    if (!SRC[hash] && BYPAGE[hash]) hash = BYPAGE[hash][0].key;
+    if (SRC[hash]) S.src = hash;
+    renderTypes();
+    if (!SRC[S.src]) S.src = topBosses(1)[0]?.s.key || PINS[0] || Object.keys(SRC)[0];
+    const t = new Date(p6.timestamp * 1000), hm = d => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const fd = new Date(FETCHED);
+    status(`Prices updated ${hm(t)} · ${fmt(Object.keys(SRC).length)} drop sources from the OSRS Wiki, fetched ${fd.toLocaleDateString([], { month: "short", day: "numeric" })} ${hm(fd)} · <a id=refresh>Refresh</a>`);
+    render();
+    const pages = [...new Set([...PINS, S.src, ...topBosses(9).map(r => r.s.key)].map(k => SRC[k].page))];
+    await Promise.all(pages.map(loadPage));
+    render();
+  } catch (e) {
+    status(`<span class=err>Couldn't load data: ${esc(e.message)}</span> · <a id=refresh>Try again</a>`);
+  }
+}
+
+try {
+  const saved = JSON.parse(localStorage.getItem("wildyboss") || "{}");
+  if (saved.kph) $("kph").value = saved.kph;
+  if (saved.mode === "last") MODE = "last";
+  if (saved.v >= 2) {
+    if (saved.boss) S.src = saved.boss;
+    if (saved.sort) { S.sort = saved.sort; S.dir = saved.dir || 1; }
+    if (Array.isArray(saved.pins)) PINS = saved.pins;
+    if (saved.type) S.type = saved.type;
+  }
+  const kp = JSON.parse(localStorage.getItem("wildykph") || "{}");
+  if (kp.set) KPHSET = kp.set;
+  if (kp.by === "ev") S.by = "ev";
+  const h = JSON.parse(localStorage.getItem("wildyhide") || "{}");
+  (h.items || []).forEach(x => HIDE.items.add(x)); (h.secs || []).forEach(x => HIDE.secs.add(x));
+  if (!h.ws) ["Wilderness Slayer tertiary", "Wilderness Slayer Cave tertiary"].forEach(x => HIDE.secs.add(x));
+} catch {}
+
+const ready = () => Object.keys(SRC).length > 0;
+window.addEventListener("hashchange", () => { const k = decodeURIComponent(location.hash.slice(1)); if (ready() && SRC[k] && k !== S.src) open(k); });
+$("kph").addEventListener("input", () => ready() && render());
+$("q").addEventListener("input", e => { S.q = e.target.value; S.shown = 30; if (!S.q) { S.rsort === "hit" && (S.rsort = "ev", S.rdir = -1); } ready() && renderRank(); });
+$("type").addEventListener("change", e => { S.type = e.target.value; S.shown = 30; save(); renderRank(); });
+document.addEventListener("change", e => {
+  const t = e.target, on = t.checked;
+  if (t.id === "kphSel") {
+    if (t.value === "def") KPHSET[S.src] = -1; else if (t.value !== "custom") KPHSET[S.src] = +t.value;
+    if (t.value !== "def" && t.value !== "custom" && +t.value === kphOf({ ...SRC[S.src] }, 0, true).i) delete KPHSET[S.src];
+    render(); return;
+  }
+  if (t.id === "kphNum") {
+    const v = +t.value, k = kphOf({ ...SRC[S.src] }, settings().kph);
+    if (v > 0 && v !== k.kph) KPHSET[S.src] = { c: v };
+    render(); return;
+  }
+  if (t.dataset.item) { on ? HIDE.items.delete(t.dataset.item) : HIDE.items.add(t.dataset.item); render(); }
+  else if (t.dataset.sec) { on ? HIDE.secs.delete(t.dataset.sec) : HIDE.secs.add(t.dataset.sec); render(); }
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.matches?.(".boss[data-open]")) open(e.target.dataset.open);
+});
+document.addEventListener("click", e => {
+  if (e.target.id === "refresh") { load(true); return; }
+  if (!ready()) return;
+  const m = e.target.closest("[data-mode]");
+  if (m) { MODE = m.dataset.mode; PC = {}; render(); return; }
+  const by = e.target.closest("[data-by]");
+  if (by) { S.by = by.dataset.by; render(); return; }
+  const u = e.target.closest("[data-unpin]");
+  if (u) { PINS = PINS.filter(k => k !== u.dataset.unpin); render(); return; }
+  if (e.target.closest("a, input")) return;
+  const o = e.target.closest("[data-open]");
+  if (o) { open(o.dataset.open, !!o.closest("#rank")); return; }
+  if (e.target.id === "pin") {
+    PINS = PINS.includes(S.src) ? PINS.filter(k => k !== S.src) : [...PINS, S.src];
+    loadPage(SRC[S.src].page); render(); return;
+  }
+  if (e.target.id === "more") { S.shown += 50; renderRank(); return; }
+  if (e.target.id === "showAll") { HIDE.items.clear(); HIDE.secs.clear(); render(); return; }
+  if (e.target.id === "resetSort") { S.sort = "ord"; S.dir = 1; render(); return; }
+  const th = e.target.closest("th[data-k]");
+  if (th) { const k = th.dataset.k; S.dir = S.sort === k ? -S.dir : (k === "name" ? 1 : -1); S.sort = k; render(); return; }
+  const rk = e.target.closest("th[data-rk]");
+  if (rk) { const k = rk.dataset.rk; S.rdir = S.rsort === k ? -S.rdir : (k === "name" ? 1 : -1); S.rsort = k; renderRank(); }
+});
+load();
+</script>
+</body>
+</html>
