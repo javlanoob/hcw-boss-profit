@@ -1,5 +1,5 @@
 # Builds the site so visitors never call the OSRS Wiki:
-#  - every 20 min: snapshot HCW prices, deploy
+#  - hourly: snapshot HCW prices at :53, publish at :00
 #  - weekly (Monday): also refresh drop tables, guides and images from the wiki and commit them
 name: Build and deploy
 
@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "37 * * * *"   # prices, hourly (off-peak minute: :00 is GitHub's busiest)
+    - cron: "53 * * * *"   # prices: fetched at :53 (GitHub is busiest at :00), published at :00
     - cron: "41 4 * * 1"     # wiki data
   workflow_dispatch:
     inputs:
@@ -47,6 +47,8 @@ jobs:
 
       - name: Snapshot prices
         run: python build/build_prices.py
+        env:
+          HOLD_TO_HOUR: ${{ github.event.schedule == '53 * * * *' && '1' || '' }}
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

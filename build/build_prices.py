@@ -25,10 +25,20 @@ def trim(data, keys):
     return out
 
 
+# Scheduled runs start at :53 (away from GitHub's busy top of the hour), fetch, then hold until the hour so the
+# site goes live at :00 with that as its time. A run GitHub starts late (past the hour) just uses the real time.
+def stamp():
+    now = time.time()
+    if not os.environ.get("HOLD_TO_HOUR"): return now, 0
+    nxt = (now // 3600 + 1) * 3600
+    return (nxt, nxt - now) if nxt - now <= 15 * 60 else (now, 0)
+
+
 def main():
     mapping, h6, h24, latest = get("mapping"), get("6h"), get("24h"), get("latest")
+    t, wait = stamp()
     out = {
-        "fetched": int(time.time() * 1000), "t": h6.get("timestamp"),
+        "fetched": int(t * 1000), "t": h6.get("timestamp"),
         "map": [[m["id"], m["name"], m.get("icon")] for m in mapping],
         "h6": trim(h6["data"], ["avgHighPrice", "avgLowPrice"]),
         "h24": trim(h24["data"], ["highPriceVolume", "lowPriceVolume"]),
@@ -38,6 +48,8 @@ def main():
     os.makedirs(os.path.dirname(path), exist_ok=True)
     json.dump(out, open(path, "w", encoding="utf-8"), separators=(",", ":"), ensure_ascii=False)
     print(f"wrote {path}: {os.path.getsize(path) // 1024} KB")
+    # upload + deploy take about a minute, so let go a little before the hour
+    if wait > 60: print(f"holding {int(wait - 60)} s for the hour", flush=True); time.sleep(wait - 60)
 
 
 if __name__ == "__main__":
