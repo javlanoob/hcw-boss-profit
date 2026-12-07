@@ -188,6 +188,7 @@
   .kphrow input, .kphrow select { font: inherit; color: var(--text); background: var(--card); border: 1px solid #3a3936; border-radius: 6px; padding: 4px 8px; }
   .kphrow input { width: 72px; }
   .kphrow .sharel { margin-left: 8px; }
+  .kphrow .altw {display:inline-flex; gap:6px; align-items:center; white-space:nowrap; cursor:pointer}
   .kphrow .sharew { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
   .kphrow select { max-width: 340px; }
   .raidform { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin: 4px 0 10px; padding: 10px 12px; font-size: 13px; color: var(--muted);
@@ -262,7 +263,7 @@ const S = { src: "", sort: "ord", dir: 1, q: "", type: "bosses", rsort: "hr", rd
 const HIDE = { items: new Set(), secs: new Set() };
 const secKey = sec => /^uniques?$/i.test(sec) ? "Uniques" : sec;
 const isUni = sec => /^(uniques?|pre-roll)$/i.test(sec);
-let PINS = [], BOSSPAGES = new Set(), GUIDES = {}, KPHSET = {}, SHARESET = {}, SHARE_C = {}, MODE = "avg", FETCHED = 0;
+let PINS = [], BOSSPAGES = new Set(), GUIDES = {}, KPHSET = {}, SHARESET = {}, ALTSET = {}, CLOG = {}, SHARE_C = {}, MODE = "avg", FETCHED = 0;
 let ICONS = {}, SIMGS = {};   // wiki file -> copy hosted with the site
 let MAP = {}, P6 = {}, V24 = {}, LAST = {}, PC = {};
 let SRC = {}, BYPAGE = {};
@@ -307,7 +308,7 @@ function indexGuides(rows) {
 // value-weighted median of those. null = the guide counts the full drop table.
 function guideFactors(src, g) {
   if (src.raid || !g?.outs?.length) return null;
-  const ck = src.key + "|" + g.title;
+  const ck = src.key + "|" + g.title + "|" + !!src.rows.altOn;
   if (ck in SHARE_C) return SHARE_C[ck];
   const e = {};
   for (const r of src.rows) if (r.rate != null && r.qty != null) { const n = r.name.toLowerCase(); e[n] = (e[n] || 0) + r.qty * r.rate * r.rolls; }
@@ -324,10 +325,21 @@ function guideFactors(src, g) {
   }
   return SHARE_C[ck] = def === 1 && Object.values(by).every(x => x === 1) ? null : { by, def };
 }
+// The wiki's second drop rate (on a slayer task for most slayer monsters; ring of wealth, skulled etc. for others).
+// Pages whose guides are split into on-task / off-task get an "On slayer task" switch that also picks the matching guide.
+const offTask = g => /off[- ]task/i.test(g.name), taskPage = src => (GUIDES[src.page] || []).some(g => /\b(on|off)[- ]task/i.test(g.name));
+const altOn = src => src.hasAlt && (ALTSET[src.key] ?? taskPage(src));
+function applyAlt(src) {
+  const on = altOn(src); if (src.rows.altOn === on) return on;
+  for (const d of src.rows) if (d.altRate != null) [d.rate, d.rateText] = on ? [d.altRate, d.alt] : [d.baseRate, d.baseText];
+  src.rows.altOn = on; return on;
+}
 // kills/hr for a source: your own number, else the chosen wiki guide, else the default; plus your loot share
 function kphOf(src, def, auto) {
   const g = /contract/i.test(src.ver) ? [] : GUIDES[src.page] || [], o = auto ? undefined : KPHSET[src.key];
-  const pref = src.raid ? src.raid.pref(g, RAIDCFG[src.raid.id]) : src.ver ? g.findIndex(x => x.name.toLowerCase().includes(src.ver.toLowerCase())) : -1;
+  const alt = applyAlt(src);
+  let pref = src.raid ? src.raid.pref(g, RAIDCFG[src.raid.id]) : src.ver ? g.findIndex(x => x.name.toLowerCase().includes(src.ver.toLowerCase())) : -1;
+  if (pref < 0 && taskPage(src)) pref = g.findIndex(x => offTask(x) !== alt);
   const ai = Math.max(pref, 0), i = typeof o === "number" && g[o] ? o : ai;
   let k;
   if (o?.c) k = { kph: o.c, how: "custom", g, base: g[ai] };
@@ -361,8 +373,15 @@ function indexDrops(rows) {
     }
     if (!s.lvl && lvl) s.lvl = lvl;
     s.rows.push({ ord: s.rows.length, pi: i, name: item, qtyText: qText.replace(/\s*\(noted\)/i, ""), noted: /noted/i.test(qText),
-                  qty: qLo == null ? null : (qLo + (qHi ?? qLo)) / 2, rate: parseRate(rar), rateText: rar, rolls, alt, approx, sec: sec || "" });
+                  qty: qLo == null ? null : (qLo + (qHi ?? qLo)) / 2, rate: parseRate(rar), rateText: rar, rolls, alt, approx, sec: sec || "",
+                  baseRate: parseRate(rar), baseText: rar, altRate: alt ? parseRate(alt) : null });
+    if (alt && parseRate(alt) != null && parseRate(alt) !== parseRate(rar)) s.hasAlt = true;
   });
+  // uniques: the page's own "Uniques" section if it has one, else its rare collection log items (not e.g. venom sacs)
+  for (const s of Object.values(SRC)) {
+    const bySec = s.rows.some(d => isUni(d.sec)), log = CLOG[s.page];
+    for (const d of s.rows) d.uni = bySec ? isUni(d.sec) : !!log?.includes(d.name.toLowerCase()) && d.baseRate != null && d.baseRate < 1 / 100;
+  }
 }
 
 // ---- page notes and images (from the snapshot) ----
@@ -378,7 +397,7 @@ const RAIDCFG = {
 };
 const RAID_REPLACES = /^(Ancient chest|Monumental chest|Chest \(Tombs of Amascut\))$/;
 const raidRow = (sec, name, qty, rate, rolls = 1, qtyText) =>
-  ({ name, qty, rate, rolls, sec, qtyText: qtyText ?? fmt(qty), rateText: "", alt: "", approx: 0, noted: false });
+  ({ name, qty, rate, rolls, sec, uni: isUni(sec), qtyText: qtyText ?? fmt(qty), rateText: "", alt: "", approx: 0, noted: false });
 
 const COX_UNI = [["Arcane prayer scroll", 14, 12], ["Dexterous prayer scroll", 14, 12], ["Dragon hunter crossbow", 4, 4], ["Twisted buckler", 4, 4],
   ["Dinh's bulwark", 3, 3], ["Ancestral hat", 4, 4], ["Ancestral robe top", 4, 4], ["Ancestral robe bottom", 4, 4], ["Dragon claws", 3, 3],
@@ -538,7 +557,7 @@ function srcTotals(s, fac) {
   let ev = 0, uni = 0, top = null, topEv = 0;
   for (const d of s.rows) {
     const v = rowEV(d) * (fac ? fac(d) : 1); if (!v) continue;
-    ev += v; if (isUni(d.sec)) uni += v;
+    ev += v; if (d.uni) uni += v;
     if (v > topEv) { topEv = v; top = d; }
   }
   return { ev, uni, common: ev - uni, top, topEv };
@@ -608,6 +627,8 @@ function topBosses(n, s = settings()) {
 }
 const kphNote = k => (k.how === "guide" ? `${k.kph} kills/hr from the wiki guide "${k.guide.name}"` : k.how === "custom" ? `${k.kph} kills/hr (your number)` : `${k.kph} kills/hr (default: no wiki guide)`) +
   (k.share < 0.995 ? `. You get ${pct(k.share)} of each kill's loot value (${k.shareHow === "custom" ? "your number" : "as the wiki guide counts it for a group kill"})` : "");
+const altTip = src => "The wiki's second drop rate" + (taskPage(src) ? " (on a slayer task)" : " (on task, ring of wealth, skulled… depending on the monster)") + ":\n" +
+  src.rows.filter(d => d.altRate != null && d.altRate !== d.baseRate).slice(0, 8).map(d => `${d.name}: ${d.baseText} → ${d.alt}`).join("\n");
 const pct = f => +(f * 100).toFixed(f < 0.1 ? 1 : 0) + "%";
 const shareTag = k => k.share < 0.995 ? ` · <span class="kn ${k.shareHow}">${pct(k.share)} share</span>` : "";
 function cardsHtml(res, s, pinned) {
@@ -651,7 +672,7 @@ function renderDetail(s) {
   const pinned = PINS.includes(src.key);
   $("pin").textContent = pinned ? "Pinned ✓" : "Pin";
   $("pin").classList.toggle("on", pinned);
-  const uniRate = rows.filter(r => isUni(r.sec) && r.rate).reduce((a, r) => a + r.rate * r.rolls * (k.fac ? k.fac(r) : 1), 0);
+  const uniRate = rows.filter(r => r.uni && r.rate).reduce((a, r) => a + r.rate * r.rolls * (k.fac ? k.fac(r) : 1), 0);
   const stat = (k, v, title = "") => `<div class=stat ${title ? `title="${title}"` : ""}><div class=k>${k}</div><div class=v>${v}</div></div>`;
   $("stats").innerHTML = stat("Per kill", fmt(t.ev)) + stat("Per hour", short(t.ev * k.kph), esc(kphNote(k))) +
     (src.lvl ? stat(src.type === "combat" ? "Combat" : "Level", src.lvl) : "") +
@@ -667,6 +688,7 @@ function renderDetail(s) {
     <select id=kphSel aria-label="Kills per hour source">${opts}</select>` +
     (k.how === "guide" ? `<a href="${wikiUrl(k.guide.title)}" target=_blank rel=noopener>Wiki guide ↗</a>` :
      k.how === "default" ? `<span class=muted>No wiki money making guide for this monster</span>` : "") +
+    (src.hasAlt ? `<label class=altw title="${esc(altTip(src))}"><input type=checkbox id=altChk ${altOn(src) ? "checked" : ""}>${taskPage(src) ? "On slayer task" : "Alt. drop rates"}</label>` : "") +
     (src.raid ? "" : `<span class=sharew><label for=shareNum class=sharel title="How much of each kill's loot is yours. Group kills split the loot.">Your loot share</label><input type=number id=shareNum min=1 max=100 step=any value="${+(k.share * 100).toFixed(1)}"><span class=muted>%${k.shareHow === "guide" ? " · from the wiki guide, item by item" : k.shareHow === "custom" ? " · your number" : ""}</span></span>`);
   $("dnote").textContent = P?.ready === false ? "Loading sections from the wiki…" :
     "Toggle an item or section to leave it out of gp/kill (applies everywhere). Click a column to sort.";
@@ -694,7 +716,7 @@ function renderDetail(s) {
       const pct = t.ev ? r.ev / t.ev * 100 : 0;
       const sw = r.unit == null ? "" :
         `<input type=checkbox class=sw data-item="${esc(r.name)}" ${r.hidden ? "" : "checked"} ${r.secOff ? "disabled" : ""} title="Count in gp/kill" aria-label="Count ${esc(r.name)}">`;
-      const rt = [r.rateText, r.alt && `alt ${r.alt}`, r.rolls > 1 && `rolled ${r.rolls}×`].filter(Boolean).join(" · ");
+      const rt = [r.rateText, r.alt && (r.alt === r.rateText ? `normally ${r.baseText}` : `alt ${r.alt}`), r.rolls > 1 && `rolled ${r.rolls}×`].filter(Boolean).join(" · ");
       return `<tr class="row ${r.unit == null ? "dim" : ""} ${r.hidden ? "off" : ""}">
         <td class=ck>${sw}</td><td class=ic>${icon(r.name)}</td>
         <td class="l name">${link(r)}</td>
@@ -761,7 +783,7 @@ function save() {
   const s = settings();
   localStorage.setItem("wildyboss", JSON.stringify({ kph: s.kph, mode: s.mode, boss: S.src, sort: S.sort, dir: S.dir, pins: PINS, type: S.type, v: 2 }));
   localStorage.setItem("wildyraid", JSON.stringify(RAIDCFG));
-  localStorage.setItem("wildykph", JSON.stringify({ set: KPHSET, by: S.by, share: SHARESET }));
+  localStorage.setItem("wildykph", JSON.stringify({ set: KPHSET, by: S.by, share: SHARESET, alt: ALTSET }));
   localStorage.setItem("wildyhide", JSON.stringify({ items: [...HIDE.items], secs: [...HIDE.secs], ws: 1 }));
 }
 function render() {
@@ -788,7 +810,7 @@ async function load() {
     status("Loading…");
     const [w, p] = await Promise.all([getJSON("data/wiki.json"), getJSON("data/prices.json")]);
     BOSSPAGES = new Set([...w.bosses, ...EXTRA_BOSSES]);
-    ICONS = w.icons || {}; SIMGS = w.simgs || {};
+    ICONS = w.icons || {}; SIMGS = w.simgs || {}; CLOG = w.clog || {};
     MAP = {}; for (const [id, name, icon] of p.map) MAP[name.toLowerCase()] = { id, name, icon };
     P6 = p.h6; V24 = p.h24; LAST = p.latest; PC = {}; SHARE_C = {}; FETCHED = w.t;
     for (const k in PAGES) delete PAGES[k];
@@ -826,6 +848,7 @@ try {
   const kp = JSON.parse(localStorage.getItem("wildykph") || "{}");
   if (kp.set) KPHSET = kp.set;
   if (kp.share) SHARESET = kp.share;
+  if (kp.alt) ALTSET = kp.alt;
   if (kp.by === "ev") S.by = "ev";
   const h = JSON.parse(localStorage.getItem("wildyhide") || "{}");
   (h.items || []).forEach(x => HIDE.items.add(x)); (h.secs || []).forEach(x => HIDE.secs.add(x));
@@ -847,6 +870,11 @@ document.addEventListener("change", e => {
   if (t.id === "kphSel") {
     if (t.value === "def") KPHSET[S.src] = -1; else if (t.value !== "custom") KPHSET[S.src] = +t.value;
     if (t.value !== "def" && t.value !== "custom" && +t.value === kphOf({ ...SRC[S.src] }, 0, true).i) delete KPHSET[S.src];
+    render(); return;
+  }
+  if (t.id === "altChk") {
+    const src = SRC[S.src]; if (t.checked === taskPage(src)) delete ALTSET[src.key]; else ALTSET[src.key] = t.checked;
+    if (typeof KPHSET[src.key] === "number") delete KPHSET[src.key];   // let the switch pick the on/off-task guide
     render(); return;
   }
   if (t.id === "shareNum") {

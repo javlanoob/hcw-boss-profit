@@ -108,6 +108,16 @@ def bosses():
         cont = {"cmcontinue": j["continue"]["cmcontinue"]}
 
 
+# ---- collection log: which items count as a monster's uniques when its page has no "Uniques" section ----
+def clog():
+    out = {}
+    for b in bucket("bucket('collection_log_source').select('item_name','sources').limit(5000).run()"):
+        for src in b.get("sources") or []:
+            m = re.match(r"\[\[([^\]|#]+)", src)
+            if m: out.setdefault(m.group(1).strip(), set()).add(b["item_name"].lower())
+    return {k: sorted(v) for k, v in out.items()}
+
+
 # ---- page sections: which drop table each row sits under, plus italic notes ----
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 norm = lambda s: re.sub(r"[^a-z0-9()]+", " ", s.lower()).strip()
@@ -303,7 +313,8 @@ def main():
 
     out = {"t": int(now * 1000), "rows": rows, "guides": guide_rows, "bosses": boss_list,
            "pages": {t: {"notes": p["notes"], "img": p["img"]} for t, p in pages.items() if t in by_page and (p["notes"] or p["img"])},
-           "icons": icons, "simgs": simgs}
+           "icons": icons, "simgs": simgs,
+           "clog": {t: v for t, v in clog().items() if t in by_page}}
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     json.dump(out, open(OUT, "w", encoding="utf-8"), separators=(",", ":"), ensure_ascii=False)
     json.dump(cache, open(CACHE, "w", encoding="utf-8"), separators=(",", ":"))
