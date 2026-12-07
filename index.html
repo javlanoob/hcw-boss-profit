@@ -290,10 +290,11 @@ async function getJSON(url) {
 // so the next one lands 12 h after the current stamp). The 24h volumes stay from the snapshot.
 const LIVE_API = "https://prices.runescape.wiki/api/v2/osrs-hc/", LIVE_TTL = 5 * 60e3, LIVE_KEY = "hcwlive";
 const trimData = (data, keys) => { const o = {}; for (const id in data) { const x = {}; for (const k of keys) if (data[id][k] != null) x[k] = data[id][k]; o[id] = x; } return o; };
-async function livePrices(snap) {
+// The Refresh link skips the 5-minute wait but still asks at most once a minute (the API caches 60 s anyway).
+async function livePrices(snap, force) {
   let c = {}; try { c = JSON.parse(localStorage.getItem(LIVE_KEY) || "{}"); } catch {}
-  const now = Date.now(), jobs = [];
-  if (!(now - (c.lt || 0) < LIVE_TTL)) jobs.push(getJSON(LIVE_API + "latest").then(d => {
+  const now = Date.now(), jobs = [], ttl = force ? 60e3 : LIVE_TTL;
+  if (!(now - (c.lt || 0) < ttl)) jobs.push(getJSON(LIVE_API + "latest").then(d => {
     c.latest = trimData(d.data, ["high", "highTime", "low", "lowTime"]); c.lt = Date.now();
   }));
   const h6t = Math.max(snap.t || 0, c.h6t || 0);
@@ -858,10 +859,12 @@ async function load() {
     renderTypes();
     if (!SRC[S.src]) S.src = topBosses(1)[0]?.s.key || PINS[0] || Object.keys(SRC)[0];
     const hm = d => new Date(d).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    const info = t => status(`Prices updated ${hm(t)} · ${fmt(Object.keys(SRC).length)} monsters and chests from the OSRS Wiki, copied ${new Date(FETCHED).toLocaleDateString([], { month: "short", day: "numeric" })}`);
+    const info = t => status(`Prices updated ${hm(t)} · ${fmt(Object.keys(SRC).length)} monsters and chests from the OSRS Wiki, copied ${new Date(FETCHED).toLocaleDateString([], { month: "short", day: "numeric" })} · <a id=refresh title="Get the latest prices now">Refresh</a>`);
     info(p.fetched);
     render();
-    livePrices(p).then(t => { if (t) { PC = {}; info(t); render(); } });
+    const live = force => livePrices(p, force).then(t => { if (t) { PC = {}; info(t); render(); } else if (force) info(p.fetched); });
+    live();
+    refreshPrices = () => { $("refresh").textContent = "Refreshing…"; live(true); };
   } catch (e) {
     status(`<span class=err>Couldn't load data: ${esc(e.message)}</span> · <a href="">Try again</a>`);
   }
@@ -890,6 +893,7 @@ try {
 } catch {}
 
 const ready = () => Object.keys(SRC).length > 0;
+let refreshPrices = null;
 // the title: back to the start page (top boss, no search), settings and pins kept
 $("home").addEventListener("click", e => {
   if (!ready() || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -944,6 +948,7 @@ document.addEventListener("click", e => {
   if (by) { S.by = by.dataset.by; render(); return; }
   const u = e.target.closest("[data-unpin]");
   if (u) { PINS = PINS.filter(k => k !== u.dataset.unpin); render(); return; }
+  if (e.target.id === "refresh") { refreshPrices?.(); return; }
   if (e.target.id === "more") { S.shown += 50; renderRank(); return; }
   if (e.target.id === "showAll") { HIDE.items.clear(); HIDE.secs.clear(); render(); return; }
   if (e.target.id === "resetSort") { S.sort = "ord"; S.dir = 1; render(); return; }
