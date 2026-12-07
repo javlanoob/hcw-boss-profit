@@ -59,7 +59,8 @@
   /* detail */
   .detail { margin-top: 30px; }
   .dhead { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
-  .dhead h2 { font-size: 20px; margin: 0; font-weight: 700; }
+  .dhead h2 { font-size: 20px; margin: 0; font-weight: 700; display: flex; align-items: center; gap: 10px; align-self: center; }
+  .dhead h2 .timg { height: 36px; width: 36px; object-fit: contain; }
   #dsplit { margin: 2px 0 12px; }
   #dsplit .split { margin-top: 0; height: 8px; }
   #dsplit .leg { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; margin-top: 6px; font-variant-numeric: tabular-nums; }
@@ -702,7 +703,8 @@ function renderCards(s) {
 function renderDetail(s) {
   const src = SRC[S.src]; if (!src) return;
   const rows = valueRows(src), t = srcTotals(src), P = PAGES[src.page];
-  $("bossTitle").innerHTML = `<a href="${wikiUrl(src.page)}" target=_blank rel=noopener title="Open on the OSRS Wiki">${srcName(src)}</a>`;
+  const timg = srcImg(src);
+  $("bossTitle").innerHTML = (timg ? `<img class=timg src="${imgUrl(timg)}" alt="" onerror="this.remove()">` : "") + `<a href="${wikiUrl(src.page)}" target=_blank rel=noopener title="Open on the OSRS Wiki">${srcName(src)}</a>`;
   const pinned = PINS.includes(src.key);
   $("pin").textContent = pinned ? "Pinned ✓" : "Pin";
   $("pin").classList.toggle("on", pinned);
