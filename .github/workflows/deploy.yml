@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "0 * * * *"   # prices, hourly
+    - cron: "37 * * * *"   # prices, hourly (off-peak minute: :00 is GitHub's busiest)
     - cron: "41 4 * * 1"     # wiki data
   workflow_dispatch:
     inputs:
