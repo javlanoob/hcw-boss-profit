@@ -313,10 +313,11 @@ def main():
 
     out = {"t": int(now * 1000), "rows": rows, "guides": guide_rows, "bosses": boss_list,
            "pages": {t: {"notes": p["notes"], "img": p["img"]} for t, p in pages.items() if t in by_page and (p["notes"] or p["img"])},
-           "icons": icons, "simgs": simgs,
-           "clog": {t: v for t, v in clog().items() if t in by_page}}
+           "icons": icons, "simgs": simgs}
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     json.dump(out, open(OUT, "w", encoding="utf-8"), separators=(",", ":"), ensure_ascii=False)
+    log = {t: v for t, v in clog().items() if t in by_page}
+    json.dump(log, open(os.path.join(os.path.dirname(OUT), "clog.json"), "w", encoding="utf-8"), separators=(",", ":"), ensure_ascii=False)
     json.dump(cache, open(CACHE, "w", encoding="utf-8"), separators=(",", ":"))
     print(f"wrote {OUT}: {os.path.getsize(OUT) // 1024} KB", flush=True)
 

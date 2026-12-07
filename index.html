@@ -358,7 +358,8 @@ function kphOf(src, def, auto) {
 const COMBAT_CHESTS = new Set(["Chest (Barrows)", "Reward Chest (The Gauntlet)", "Lunar Chest", "Rewards Chest (Fortis Colosseum)",
   "Yama", "Unsired", "Brimstone chest", "Larran's big chest", "Larran's small chest", "Zombie Pirate's Locker",
   "Chest (Obor's lair)", "Chest (Bryophyta's lair)"]);
-const NOT_COMBAT = new Set(["Zalcano"]);   // skilling bosses the wiki files under combat
+const NOT_COMBAT = new Set(["Zalcano"]);
+const CHEST_KEYS = new Set(["Zombie pirate key", "Giant key", "Mossy key"]);   // skilling bosses the wiki files under combat
 const isCombat = (type, page) => !NOT_COMBAT.has(page) && (type === "combat" || type === "raid" || COMBAT_CHESTS.has(page));
 function indexDrops(rows) {
   SRC = {}; BYPAGE = {};
@@ -378,9 +379,10 @@ function indexDrops(rows) {
     if (alt && parseRate(alt) != null && parseRate(alt) !== parseRate(rar)) s.hasAlt = true;
   });
   // uniques: the page's own "Uniques" section if it has one, else its rare collection log items (not e.g. venom sacs)
+  // plus keys to the monster's own loot chest (zombie pirate key, giant key, mossy key)
   for (const s of Object.values(SRC)) {
     const bySec = s.rows.some(d => isUni(d.sec)), log = CLOG[s.page];
-    for (const d of s.rows) d.uni = bySec ? isUni(d.sec) : !!log?.includes(d.name.toLowerCase()) && d.baseRate != null && d.baseRate < 1 / 100;
+    for (const d of s.rows) d.uni = bySec ? isUni(d.sec) : CHEST_KEYS.has(d.name) || !!log?.includes(d.name.toLowerCase()) && d.baseRate != null && d.baseRate < 1 / 100;
   }
 }
 
@@ -629,6 +631,7 @@ const kphNote = k => (k.how === "guide" ? `${k.kph} kills/hr from the wiki guide
   (k.share < 0.995 ? `. You get ${pct(k.share)} of each kill's loot value (${k.shareHow === "custom" ? "your number" : "as the wiki guide counts it for a group kill"})` : "");
 const altTip = src => "The wiki's second drop rate" + (taskPage(src) ? " (on a slayer task)" : " (on task, ring of wealth, skulled… depending on the monster)") + ":\n" +
   src.rows.filter(d => d.altRate != null && d.altRate !== d.baseRate).slice(0, 8).map(d => `${d.name}: ${d.baseText} → ${d.alt}`).join("\n");
+const every = h => h < 1 ? `~${Math.max(1, Math.round(h * 60))} min` : `~${h.toFixed(1)} h`;
 const pct = f => +(f * 100).toFixed(f < 0.1 ? 1 : 0) + "%";
 const shareTag = k => k.share < 0.995 ? ` · <span class="kn ${k.shareHow}">${pct(k.share)} share</span>` : "";
 function cardsHtml(res, s, pinned) {
@@ -677,7 +680,7 @@ function renderDetail(s) {
   $("stats").innerHTML = stat("Per kill", fmt(t.ev)) + stat("Per hour", short(t.ev * k.kph), esc(kphNote(k))) +
     (src.lvl ? stat(src.type === "combat" ? "Combat" : "Level", src.lvl) : "") +
     (uniRate ? stat("Uniques", t.ev ? Math.round(t.uni / t.ev * 100) + "%" : "0%", "Share of loot value from the unique table") +
-               stat("Unique every", `~${(1 / uniRate / k.kph).toFixed(1)} h`, `1/${(1 / uniRate).toFixed(1)} per kill for you at ${k.kph} kills/hr`) : "");
+               stat("Unique every", every(1 / uniRate / k.kph), `1/${(1 / uniRate).toFixed(1)} per kill for you at ${k.kph} kills/hr`) : "");
   const opts = k.g.map((g, i) => `<option value=${i} ${k.how === "guide" && k.i === i ? "selected" : ""}>${esc(g.name)} · ${g.kph}/hr</option>`).join("") +
     `<option value=def ${k.how === "default" ? "selected" : ""}>Default · ${s.kph}/hr</option>` + (k.how === "custom" ? `<option value=custom selected>Your number</option>` : "");
   const up = t.ev ? t.uni / t.ev * 100 : 0;
@@ -808,9 +811,9 @@ function open(key, scroll) {
 async function load() {
   try {
     status("Loading…");
-    const [w, p] = await Promise.all([getJSON("data/wiki.json"), getJSON("data/prices.json")]);
+    const [w, p, log] = await Promise.all([getJSON("data/wiki.json"), getJSON("data/prices.json"), getJSON("data/clog.json").catch(() => ({}))]);
     BOSSPAGES = new Set([...w.bosses, ...EXTRA_BOSSES]);
-    ICONS = w.icons || {}; SIMGS = w.simgs || {}; CLOG = w.clog || {};
+    ICONS = w.icons || {}; SIMGS = w.simgs || {}; CLOG = log;
     MAP = {}; for (const [id, name, icon] of p.map) MAP[name.toLowerCase()] = { id, name, icon };
     P6 = p.h6; V24 = p.h24; LAST = p.latest; PC = {}; SHARE_C = {}; FETCHED = w.t;
     for (const k in PAGES) delete PAGES[k];

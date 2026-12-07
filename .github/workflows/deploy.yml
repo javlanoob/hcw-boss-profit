@@ -42,7 +42,7 @@ jobs:
           python build/build_wiki.py
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/wiki.json build/cache.json img
+          git add data/wiki.json data/clog.json build/cache.json img
           git diff --cached --quiet || (git commit -m "Weekly wiki data refresh" && git pull --rebase && git push)
 
       - name: Snapshot prices
