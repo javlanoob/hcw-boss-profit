@@ -183,6 +183,12 @@
   .kphrow input, .kphrow select { font: inherit; color: var(--text); background: var(--card); border: 1px solid #3a3936; border-radius: 6px; padding: 4px 8px; }
   .kphrow input { width: 72px; }
   .kphrow select { max-width: 340px; }
+  .raidform { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin: 4px 0 10px; padding: 10px 12px; font-size: 13px; color: var(--muted);
+    background: var(--card); border: 1px solid #2e2d2a; border-radius: 8px; }
+  .raidform label { display: inline-flex; align-items: center; gap: 6px; }
+  .raidform input[type=number], .raidform select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid #3a3936; border-radius: 6px; padding: 3px 7px; width: 90px; }
+  .raidform select { width: auto; }
+  .raidform a { margin-left: auto; }
   .place { font-size: 12px; font-weight: 700; color: var(--faint); font-variant-numeric: tabular-nums; }
 </style>
 </head>
@@ -211,6 +217,7 @@
 
 <section class="detail">
   <div class="dhead"><h2 id="bossTitle"></h2><button class="pinbtn" id="pin"></button><div class="stats" id="stats"></div></div>
+  <div id="raidrow"></div>
   <div class="kphrow" id="kphrow"></div>
   <div class="bar-row">
     <span id="dnote">Toggle an item or section to leave it out of gp/kill (applies everywhere). Click a column to sort.</span>
@@ -234,6 +241,7 @@
 <footer>
   <p>Drop tables come from the <a href="https://oldschool.runescape.wiki/" target=_blank rel=noopener>OSRS Wiki</a> and are cached for a week. Prices come from the <a href="https://prices.runescape.wiki/osrs-hc" target=_blank rel=noopener>HCW price API</a>. Item names link to their HCW price page.</p>
   <p>Per kill = quantity × rarity × rolls × price. Ranges like 5–6 use the middle. Shared tables (rare drop table, gems, herbs, seeds) are included. Drops with no fixed rate ("Varies", "Rare") and untradeable items count as 0.</p>
+  <p>Raids (Chambers of Xeric, Theatre of Blood, Tombs of Amascut) are calculated per raid from your points, team size and invocations, using the formulas of the OSRS Wiki loot calculators.</p>
   <p>Hidden items apply everywhere. Hidden sections apply to monsters whose wiki page has been opened or pinned, because sections come from the page itself.</p>
   <p>Price colours: <span style="color:#ff9f43">orange</span> = last sale ≥25% above the 6h average, <span style="color:#5fa8ff">blue</span> = ≥25% below, <span style="color:#c9a050">gold sold/day</span> = expensive item that trades 5 or fewer times a day. Hover for details.</p>
 </footer>
@@ -345,7 +353,7 @@ function kphOf(src, def, auto) {
   const g = /contract/i.test(src.ver) ? [] : GUIDES[src.page] || [], o = auto ? undefined : KPHSET[src.key];
   if (o?.c) return { kph: o.c, how: "custom", g };
   if (o === -1) return { kph: def, how: "default", g };
-  const pref = src.ver ? g.findIndex(x => x.name.toLowerCase().includes(src.ver.toLowerCase())) : -1;
+  const pref = src.raid ? src.raid.pref(g, RAIDCFG[src.raid.id]) : src.ver ? g.findIndex(x => x.name.toLowerCase().includes(src.ver.toLowerCase())) : -1;
   const i = typeof o === "number" && g[o] ? o : Math.max(pref, 0);
   return g[i] ? { kph: g[i].kph, how: "guide", guide: g[i], i, g } : { kph: def, how: "default", g };
 }
@@ -418,9 +426,153 @@ function loadPage(page) {
 }
 const srcImg = s => { const P = PAGES[s.page]; return P && (P.img[s.ver] || P.img[""]); };
 
+// ---- raids: loot depends on points / team / invocations, ported from the OSRS Wiki loot calculators ----
+// Calculator:Chambers of Xeric loot, Calculator:Theatre of Blood loot, Calculator:Tombs of Amascut loot
+const RAIDCFG = {
+  cox: { pp: 20000, tp: 60000, n: 3, cm: false, split: true },
+  tob: { n: 5, deaths: 0, skips: 0, hm: false, tb: true },
+  toa: { lvl: 150, n: 1, path: 0, wtp: false },
+};
+const RAID_REPLACES = /^(Ancient chest|Monumental chest|Chest \(Tombs of Amascut\))$/;
+const raidRow = (sec, name, qty, rate, rolls = 1, qtyText) =>
+  ({ name, qty, rate, rolls, sec, qtyText: qtyText ?? fmt(qty), rateText: "", alt: "", approx: 0, noted: false });
+
+const COX_UNI = [["Arcane prayer scroll", 14, 12], ["Dexterous prayer scroll", 14, 12], ["Dragon hunter crossbow", 4, 4], ["Twisted buckler", 4, 4],
+  ["Dinh's bulwark", 3, 3], ["Ancestral hat", 4, 4], ["Ancestral robe top", 4, 4], ["Ancestral robe bottom", 4, 4], ["Dragon claws", 3, 3],
+  ["Elder maul", 2, 2], ["Kodai insignia", 2, 2], ["Twisted bow", 2, 2]];
+const COX_TRASH = [["Death rune", 36, 3], ["Blood rune", 32, 3], ["Soul rune", 20, 3], ["Rune arrow", 14, 3], ["Dragon arrow", 202, 3],
+  ["Grimy ranarr weed", 946, 2], ["Grimy toadflax", 624, 2], ["Grimy irit leaf", 194, 2], ["Grimy avantoe", 389, 2], ["Grimy kwuarm", 454, 2],
+  ["Grimy snapdragon", 1560, 2], ["Grimy cadantine", 396, 2], ["Grimy lantadyme", 297, 2], ["Grimy dwarf weed", 240, 2], ["Grimy torstol", 972, 2],
+  ["Ranarr seed", 6622, 1], ["Toadflax seed", 4992, 1], ["Irit seed", 1552, 1], ["Avantoe seed", 3112, 1], ["Kwuarm seed", 3632, 1],
+  ["Snapdragon seed", 10920, 1], ["Cadantine seed", 3168, 1], ["Lantadyme seed", 2376, 1], ["Dwarf weed seed", 1920, 1], ["Torstol seed", 6804, 1],
+  ["Silver ore", 20, 3], ["Coal", 20, 3], ["Gold ore", 44, 3], ["Mithril ore", 32, 3], ["Adamantite ore", 166, 3], ["Runite ore", 2000, 3],
+  ["Uncut sapphire", 188, 3], ["Uncut emerald", 142, 3], ["Uncut ruby", 242, 3], ["Uncut diamond", 508, 3],
+  ["Lizardman fang", 28, 3], ["Pure essence", 2, 3], ["Saltpetre", 28, 3], ["Teak plank", 96, 3], ["Mahogany plank", 238, 3],
+  ["Dynamite", 54, 3], ["Torn prayer scroll", 1, 3], ["Dark relic", 1, 3]];
+function coxRows(c) {
+  const P = Math.max(0, +c.pp || 0), T = Math.max(P, +c.tp || 0, 1), n = Math.max(1, +c.n || 1);
+  const rolls = Math.min(570000 * 6, T) / 867500;          // expected purples for the whole team
+  const share = c.split ? 1 / n : P / T, tot = c.cm ? 56 : 60;
+  const rows = COX_UNI.map(([name, w, wcm]) => raidRow("Uniques", name, 1, rolls * (c.cm ? wcm : w) / tot * share));
+  const miss = Math.max(0, 1 - P / T * rolls);
+  for (const [name, div, w] of COX_TRASH) {
+    const q = /Torn prayer|Dark relic/.test(name) ? 1 : Math.floor(P / div);
+    rows.push(raidRow("Regular loot", name, q, miss * w / 99, 2));
+  }
+  const note = `Team: ${(Math.min(T, 570000) / 8675).toFixed(1)}% purple chance${T > 570000 ? ` + ${Math.min(5, Math.ceil(T / 570000) - 1)} more roll(s)` : ""}, ` +
+    `${(rolls * 100).toFixed(1)}% expected purples. Uniques ${c.split ? `split evenly over ${n}` : "free-for-all by points"}.`;
+  return { rows, notes: { Uniques: note, "Regular loot": `Two rolls on the resource table, scaled by your ${fmt(P)} points.` } };
+}
+
+const TOB_UNI = [["Avernic defender hilt", 8, 7], ["Ghrazi rapier", 2, 2], ["Sanguinesti staff (uncharged)", 2, 2], ["Justiciar faceguard", 2, 2],
+  ["Justiciar chestguard", 2, 2], ["Justiciar legguards", 2, 2], ["Scythe of Vitur (uncharged)", 1, 1]];
+const TOB_NORM = [["Vial of blood", 50, 2], ["Death rune", 500], ["Blood rune", 500], ["Swamp tar", 500], ["Coal", 500], ["Gold ore", 300],
+  ["Molten glass", 200], ["Adamantite ore", 130], ["Runite ore", 60], ["Wine of Zamorak", 50], ["Potato cactus", 50], ["Grimy cadantine", 50],
+  ["Grimy avantoe", 40], ["Grimy toadflax", 37], ["Grimy kwuarm", 36], ["Grimy irit leaf", 34], ["Grimy ranarr weed", 30], ["Grimy snapdragon", 27],
+  ["Grimy lantadyme", 26], ["Grimy dwarf weed", 24], ["Grimy torstol", 20], ["Battlestaff", 15], ["Mahogany seed", 10], ["Rune battleaxe", 4],
+  ["Rune platebody", 4], ["Rune chainbody", 4], ["Palm tree seed", 3], ["Yew seed", 3], ["Magic seed", 3]];
+function tobRows(c) {
+  const n = Math.min(5, Math.max(1, +c.n || 1)), hm = !!c.hm;
+  const max = 18 * n + 14, pts = Math.max(0, (6 * n - (+c.skips || 0)) * 3 + 14 - (+c.deaths || 0) * 4), ratio = pts / max;
+  const team = ratio / (hm ? 7.7 : 9.1), tot = hm ? 18 : 19, qm = hm ? (c.tb ? 1.3 : 1.15) : 1;
+  const rows = TOB_UNI.map(([name, w, whm]) => raidRow("Uniques", name, 1, team * (hm ? whm : w) / tot / n));
+  for (const [name, min, w = 1] of TOB_NORM) {
+    const lo = Math.floor(min * qm * ratio), hi = Math.floor(lo * 1.2);
+    rows.push(raidRow("Regular loot", name, (lo + hi) / 2, w / 30 * (1 - team / n), 3, lo === hi ? fmt(lo) : `${fmt(lo)}–${fmt(hi)}`));
+  }
+  return { rows, notes: {
+    Uniques: `Team score ${pts}/${max}: ${(team * 100).toFixed(2)}% purple chance for the team, split evenly over ${n}.`,
+    "Regular loot": `Three rolls${hm ? `, quantities +${Math.round((qm - 1) * 100)}% for Hard Mode` : ""}.` } };
+}
+
+const TOA_NORM = [["Coins", 1], ["Death rune", 20], ["Soul rune", 40], ["Gold ore", 90], ["Dragon dart tip", 100], ["Mahogany logs", 180],
+  ["Sapphire", 200], ["Emerald", 250], ["Gold bar", 250], ["Potato cactus", 250], ["Raw shark", 250], ["Ruby", 300], ["Diamond", 400],
+  ["Raw manta ray", 450], ["Cactus spine", 600], ["Dragonstone", 600], ["Battlestaff", 1100], ["Coconut milk", 1100], ["Lily of the Sands", 1100],
+  ["Toadflax seed", 2000], ["Ranarr seed", 2500], ["Torstol seed", 3200], ["Snapdragon seed", 3200], ["Dragon med helm", 4000],
+  ["Magic seed", 6500], ["Blood essence", 7500], ["Cache of runes", 999999]];
+const TOA_TEAM = [0, 1, 1.9, 2.8, 3.4, 4.0, 4.6, 5.2, 5.8];
+function toaPoints(lvl, n, path, wtp) {
+  const hp = (base, pl) => Math.floor(base * (1 + lvl / 250) * TOA_TEAM[n] * (pl > 0 ? 1.03 + pl * 0.05 : 1));
+  const W = wtp ? [0, 4 / 6, 7 / 6, 13 / 6] : [0, 0, 0, 0];
+  const parts = [[hp(480, path + W[3]), 1], [hp(70, path + W[3]), 4], [hp(300, 0), 1.2], [hp(380, path + W[0]), 2], [hp(580, path + W[2]), 1.5],
+    [200, 1], [200, 0.5], [hp(375, path + W[1]), 1], [hp(130, path + W[1]), 1], [hp(260, 0), 1.5], [hp(140, 0), 4], [hp(880, 0), 2.5],
+    [80 * n, 1], [130 + Math.floor(95.81 * (n - 1)), 2.5]];
+  return parts.reduce((a, [h, m]) => a + Math.floor(h * m), 0) + (300 + 450 + 400 + 2700) * n;
+}
+function toaRows(c) {
+  const lvl = Math.min(600, Math.max(0, +c.lvl || 0)), n = Math.min(8, Math.max(1, +c.n || 1)), path = +c.path || 0;
+  const pts = toaPoints(lvl, n, path, !!c.wtp);
+  let adj = lvl;
+  if (adj > 310) { if (adj > 430) adj = 430 + Math.floor((adj - 430) / 2); adj = 310 + Math.floor((adj - 310) / 3); }
+  const base = Math.min(pts / Math.max(100 * (10500 - 20 * adj), 150000), 0.55);
+  let fang = 70, lb = 70;
+  if (lvl >= 500) { fang = 30; lb = 35; }
+  else if (lvl >= 450) { fang = 40 - Math.floor((lvl - 450) * 0.2); lb = 40 - Math.floor((lvl - 450) * 0.1); }
+  else if (lvl >= 400) { fang = 40; lb = 50 - Math.floor((lvl - 400) * 0.2); }
+  else if (lvl >= 350) { fang = 60 - Math.floor((lvl - 350) * 0.4); lb = 60 - Math.floor((lvl - 350) * 0.2); }
+  else if (lvl > 300) { fang = 70 - Math.floor((lvl - 300) * 0.2); lb = fang; }
+  const U = [["Tumeken's shadow (uncharged)", 10, 150], ["Masori mask", 20, 150], ["Masori body", 20, 150], ["Masori chaps", 20, 150],
+    ["Elidinis' ward", 30, 150], ["Osmumten's fang", fang, 50], ["Lightbearer", lb, 50]];
+  const wsum = U.reduce((a, u) => a + u[1], 0);
+  let purple = 0;
+  const rows = U.map(([name, w, min]) => { const r = base * w / wsum / (lvl < min ? 50 : 1); purple += r; return raidRow("Uniques", name, 1, r / n); });
+  const scale = lvl < 150 ? 0.75 : lvl >= 300 ? 1 + (Math.floor((lvl - 300) / 5) + 15) / 100 : 1;
+  for (const [name, div] of TOA_NORM) rows.push(raidRow("Regular loot", name, Math.max(1, Math.floor(Math.floor(pts / n / div) * scale)), 1 / 27, 3));
+  let adjPet = lvl > 400 ? (lvl > 550 ? 450 : 400 + Math.floor((lvl - 400) / 3)) : lvl;
+  rows.push(raidRow("Tertiary", "Tumeken's guardian", 1, pts / (100 * (350000 - 700 * adjPet)) / n));
+  rows.push(raidRow("Tertiary", "Clue scroll (elite)", 1, pts / 200000 / n));
+  return { rows, notes: {
+    Uniques: `~${fmt(pts)} points${n > 1 ? " for the team" : ""} at raid level ${lvl}: ${(purple * 100).toFixed(2)}% purple chance${n > 1 ? `, split over ${n}` : ""}.`,
+    "Regular loot": `Three rolls, each of the 27 items equally likely${scale !== 1 ? `, quantities ${scale < 1 ? "−25%" : "+" + Math.round((scale - 1) * 100) + "%"} for raid level` : ""}.` } };
+}
+
+const RAIDS = [
+  { id: "cox", key: "Chambers of Xeric", img: "Olmlet.png", build: coxRows,
+    pref: (g, c) => g.findIndex(x => /challenge/i.test(x.name) === !!c.cm) },
+  { id: "tob", key: "Theatre of Blood", img: "Lil' Zik.png", build: tobRows, pref: () => 0 },
+  { id: "toa", key: "Tombs of Amascut", img: "Tumeken's guardian.png", build: toaRows,
+    pref: (g, c) => { let best = 0, d = 1e9; g.forEach((x, i) => { const m = x.name.match(/(\d{3})/) || (/expert/i.test(x.name) ? [, 300] : null);
+      if (m && Math.abs(m[1] - c.lvl) < d) { d = Math.abs(m[1] - c.lvl); best = i; } }); return best; } },
+];
+function addRaids() {
+  for (const k of Object.keys(SRC)) if (RAID_REPLACES.test(SRC[k].page)) { delete BYPAGE[SRC[k].page]; delete SRC[k]; }
+  for (const R of RAIDS) {
+    const s = SRC[R.key] = { key: R.key, name: R.key, ver: "", page: R.key, type: "raid", lvl: 0, rows: [], raid: R };
+    BYPAGE[R.key] = [s];
+    BOSSPAGES.add(R.key);
+  }
+  buildRaids();
+}
+function buildRaids() {
+  for (const R of RAIDS) {
+    const s = SRC[R.key]; if (!s) continue;
+    const { rows, notes } = R.build(RAIDCFG[R.id]);
+    s.rows = rows.map((r, i) => ({ ...r, ord: i, pi: -1 }));
+    const P = PAGES[R.key] ??= { ready: true, img: { "": R.img }, loading: Promise.resolve() };
+    P.notes = notes;
+  }
+  PC = {};
+}
+function raidForm(src) {
+  const R = src.raid, c = RAIDCFG[R.id];
+  const num = (k, label, min, max, step = 1) => `<label>${label} <input type=number data-raid="${k}" min=${min} max=${max} step=${step} value="${c[k]}"></label>`;
+  const chk = (k, label) => `<label class=chk><input type=checkbox data-raid="${k}" ${c[k] ? "checked" : ""}> ${label}</label>`;
+  const calc = { cox: "Calculator:Chambers_of_Xeric_loot", tob: "Calculator:Theatre_of_Blood_loot", toa: "Calculator:Tombs_of_Amascut_loot" }[R.id];
+  let f = "";
+  if (R.id === "cox") f = num("pp", "Your points", 0, 2e6, 1000) + num("tp", "Team points", 0, 6e6, 1000) + num("n", "Team size", 1, 100) + chk("cm", "Challenge Mode") + chk("split", "Split uniques");
+  if (R.id === "tob") f = num("n", "Team size", 1, 5) + num("deaths", "Total deaths", 0, 99) + num("skips", "Rooms skipped", 0, 30) + chk("hm", "Hard Mode") + (c.hm ? chk("tb", "HM time bonus") : "");
+  if (R.id === "toa") f = num("lvl", "Raid level", 0, 600, 5) + num("n", "Team size", 1, 8) +
+    `<label>Path <select data-raid="path">${["None", "Pathseeker", "Pathfinder", "Pathmaster"].map((p, i) => `<option value=${i} ${+c.path === i ? "selected" : ""}>${p}</option>`).join("")}</select></label>` + chk("wtp", "Walk the Path");
+  return `<div class=raidform>${f}<a href="${wikiUrl(calc)}" target=_blank rel=noopener>Wiki calculator ↗</a></div>`;
+}
+
 // ---- prices ----
 function priceOf(name, mode) {
   if (name === "Coins") return { p: 1, vol: null };
+  if (name === "Cache of runes") {
+    const r = ["Blood rune", "Soul rune", "Death rune"].map(n => priceOf(n, mode).p);
+    return r.every(x => x != null) ? { p: 1125 / 3 * r.reduce((a, b) => a + b), vol: null } : { p: null };
+  }
   const id = MAP[name.toLowerCase()]?.id; if (id == null) return { p: null };
   const a = P6[id] || {}, l = LAST[id] || {}, v = V24[id] || {};
   const avg = [a.avgHighPrice, a.avgLowPrice].filter(Boolean);
@@ -499,6 +651,7 @@ function volCell(r) {
   return `<td class="num vol">${fmt(r.vol)}</td>`;
 }
 
+const EXTRA_BOSSES = ["Demonic gorilla", "Tormented Demon"];
 const isBoss = s => BOSSPAGES.has(s.page) && !/contract/i.test(s.ver);
 function totals(src, s) {
   const t = srcTotals(src), k = kphOf(src, s.kph);
@@ -523,9 +676,9 @@ function cardsHtml(res, s, pinned) {
       <div class=bname>${pinned ? "" : badge}<span>${srcName(r.s)}</span>${pinned ? badge : ""}</div>
       ${S.by === "hr"
         ? `<div class=big>${short(r.hr)}<small>gp / hr</small></div>
-      <div class=hr title="${esc(kphNote(r.k))}"><b>${short(r.ev)}</b> gp / kill · <span class="kn ${r.k.how}">${r.k.kph} kills/hr</span></div>`
-        : `<div class=big>${short(r.ev)}<small>gp / kill</small></div>
-      <div class=hr title="${esc(kphNote(r.k))}"><b>${short(r.hr)}</b> gp / hr · <span class="kn ${r.k.how}">${r.k.kph} kills/hr</span></div>`}
+      <div class=hr title="${esc(kphNote(r.k))}"><b>${short(r.ev)}</b> gp / ${r.s.raid ? "raid" : "kill"} · <span class="kn ${r.k.how}">${r.k.kph} ${r.s.raid ? "raids" : "kills"}/hr</span></div>`
+        : `<div class=big>${short(r.ev)}<small>gp / ${r.s.raid ? "raid" : "kill"}</small></div>
+      <div class=hr title="${esc(kphNote(r.k))}"><b>${short(r.hr)}</b> gp / hr · <span class="kn ${r.k.how}">${r.k.kph} ${r.s.raid ? "raids" : "kills"}/hr</span></div>`}
       ${r.uni ? `<div class=split><div class=u style="width:${u}%"></div><div class=n style="width:${100 - u}%"></div></div>` : ""}
       ${leg}
     </div>`;
@@ -558,6 +711,7 @@ function renderDetail(s) {
                stat("Unique every", `~${(1 / uniRate / k.kph).toFixed(1)} h`, `1/${(1 / uniRate).toFixed(1)} per kill at ${k.kph} kills/hr`) : "");
   const opts = k.g.map((g, i) => `<option value=${i} ${k.how === "guide" && k.i === i ? "selected" : ""}>${esc(g.name)} · ${g.kph}/hr</option>`).join("") +
     `<option value=def ${k.how === "default" ? "selected" : ""}>Default · ${s.kph}/hr</option>` + (k.how === "custom" ? `<option value=custom selected>Your number</option>` : "");
+  $("raidrow").innerHTML = src.raid ? raidForm(src) : "";
   $("kphrow").innerHTML = `<label for=kphNum>Kills / hour</label><input type=number id=kphNum min=0.1 max=5000 step=any value="${k.kph}" title="Type your own kills per hour">
     <select id=kphSel aria-label="Kills per hour source">${opts}</select>` +
     (k.how === "guide" ? `<a href="${wikiUrl(k.guide.title)}" target=_blank rel=noopener>Wiki guide ↗</a>` :
@@ -653,6 +807,7 @@ function settings() { return { kph: Math.max(1, +$("kph").value || 35), mode: MO
 function save() {
   const s = settings();
   localStorage.setItem("wildyboss", JSON.stringify({ kph: s.kph, mode: s.mode, boss: S.src, sort: S.sort, dir: S.dir, pins: PINS, type: S.type, v: 2 }));
+  localStorage.setItem("wildyraid", JSON.stringify(RAIDCFG));
   localStorage.setItem("wildykph", JSON.stringify({ set: KPHSET, by: S.by }));
   localStorage.setItem("wildyhide", JSON.stringify({ items: [...HIDE.items], secs: [...HIDE.secs], ws: 1 }));
 }
@@ -683,11 +838,12 @@ async function load(force) {
       .then(j => j.query.categorymembers.map(m => m.title)).catch(() => []);
     const guideP = loadGuides(force).catch(() => []);
     const [[map, p6, v24, last], drops, bosses, guides] = await Promise.all([pricesP, loadAllDrops(force), bossP, guideP]);
-    BOSSPAGES = new Set(bosses);
+    BOSSPAGES = new Set([...bosses, ...EXTRA_BOSSES]);
     MAP = {}; for (const m of map) MAP[m.name.toLowerCase()] = m;
     P6 = p6.data; V24 = v24.data; LAST = last.data; PC = {}; FETCHED = drops.t;
     for (const k in PAGES) delete PAGES[k];
     indexDrops(drops.rows);
+    addRaids();
     indexGuides(guides);
     PINS = PINS.filter(k => SRC[k]);
     let hash = decodeURIComponent(location.hash.slice(1));
@@ -718,6 +874,8 @@ try {
     if (Array.isArray(saved.pins)) PINS = saved.pins;
     if (saved.type) S.type = saved.type;
   }
+  const rc = JSON.parse(localStorage.getItem("wildyraid") || "{}");
+  for (const k in RAIDCFG) Object.assign(RAIDCFG[k], rc[k] || {});
   const kp = JSON.parse(localStorage.getItem("wildykph") || "{}");
   if (kp.set) KPHSET = kp.set;
   if (kp.by === "ev") S.by = "ev";
@@ -733,6 +891,11 @@ $("q").addEventListener("input", e => { S.q = e.target.value; S.shown = 30; if (
 $("type").addEventListener("change", e => { S.type = e.target.value; S.shown = 30; save(); renderRank(); });
 document.addEventListener("change", e => {
   const t = e.target, on = t.checked;
+  if (t.dataset.raid) {
+    const c = RAIDCFG[SRC[S.src].raid.id];
+    c[t.dataset.raid] = t.type === "checkbox" ? t.checked : +t.value;
+    buildRaids(); render(); return;
+  }
   if (t.id === "kphSel") {
     if (t.value === "def") KPHSET[S.src] = -1; else if (t.value !== "custom") KPHSET[S.src] = +t.value;
     if (t.value !== "def" && t.value !== "custom" && +t.value === kphOf({ ...SRC[S.src] }, 0, true).i) delete KPHSET[S.src];
