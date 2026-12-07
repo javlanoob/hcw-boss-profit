@@ -537,6 +537,9 @@ function renderCards(s) {
   $("pinned").innerHTML = cardsHtml(pins, s, true);
   const top = topBosses(6, s);
   $("bosses").innerHTML = top.length ? cardsHtml(top, s, false) : `<div class=empty>Boss list unavailable.</div>`;
+  // cards need their wiki page for the picture and the unique split; fetch any that aren't loaded yet
+  const missing = [...new Set([...pins, ...top].map(r => r.s.page).filter(p => !PAGES[p]))];
+  if (missing.length) Promise.all(missing.map(loadPage)).then(() => render());
 }
 
 function renderDetail(s) {
@@ -696,7 +699,8 @@ async function load(force) {
     const fd = new Date(FETCHED);
     status(`Prices updated ${hm(t)} · ${fmt(Object.keys(SRC).length)} drop sources from the OSRS Wiki, fetched ${fd.toLocaleDateString([], { month: "short", day: "numeric" })} ${hm(fd)} · <a id=refresh>Refresh</a>`);
     render();
-    const pages = [...new Set([...PINS, S.src, ...topBosses(9).map(r => r.s.key)].map(k => SRC[k].page))];
+    const by = S.by; S.by = by === "hr" ? "ev" : "hr"; const other = topBosses(6).map(r => r.s.key); S.by = by;
+    const pages = [...new Set([...PINS, S.src, ...topBosses(9).map(r => r.s.key), ...other].map(k => SRC[k].page))];
     await Promise.all(pages.map(loadPage));
     render();
   } catch (e) {
