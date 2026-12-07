@@ -522,8 +522,8 @@ function toaRows(c) {
   rows.push(raidRow("Tertiary", "Tumeken's guardian", 1, pts / (100 * (350000 - 700 * adjPet)) / n));
   rows.push(raidRow("Tertiary", "Clue scroll (elite)", 1, pts / 200000 / n));
   return { rows, notes: {
-    Uniques: `~${fmt(pts)} points${n > 1 ? " for the team" : ""} at raid level ${lvl}: ${(purple * 100).toFixed(2)}% purple chance${n > 1 ? `, split over ${n}` : ""}.`,
-    "Regular loot": `Three rolls, each of the 27 items equally likely${scale !== 1 ? `, quantities ${scale < 1 ? "−25%" : "+" + Math.round((scale - 1) * 100) + "%"} for raid level` : ""}.` } };
+    Uniques: `~${fmt(pts)} points${n > 1 ? " for the team" : ""} at invocation level ${lvl}: ${(purple * 100).toFixed(2)}% purple chance${n > 1 ? `, split over ${n}` : ""}.`,
+    "Regular loot": `Three rolls, each of the 27 items equally likely${scale !== 1 ? `, quantities ${scale < 1 ? "−25%" : "+" + Math.round((scale - 1) * 100) + "%"} for invocation level` : ""}.` } };
 }
 
 const RAIDS = [
@@ -561,7 +561,7 @@ function raidForm(src) {
   let f = "";
   if (R.id === "cox") f = num("pp", "Your points", 0, 2e6, 1000) + num("tp", "Team points", 0, 6e6, 1000) + num("n", "Team size", 1, 100) + chk("cm", "Challenge Mode") + chk("split", "Split uniques");
   if (R.id === "tob") f = num("n", "Team size", 1, 5) + num("deaths", "Total deaths", 0, 99) + num("skips", "Rooms skipped", 0, 30) + chk("hm", "Hard Mode") + (c.hm ? chk("tb", "HM time bonus") : "");
-  if (R.id === "toa") f = num("lvl", "Raid level", 0, 600, 5) + num("n", "Team size", 1, 8) +
+  if (R.id === "toa") f = num("lvl", "Invocation level", 0, 600, 5) + num("n", "Team size", 1, 8) +
     `<label>Path <select data-raid="path">${["None", "Pathseeker", "Pathfinder", "Pathmaster"].map((p, i) => `<option value=${i} ${+c.path === i ? "selected" : ""}>${p}</option>`).join("")}</select></label>` + chk("wtp", "Walk the Path");
   return `<div class=raidform>${f}<a href="${wikiUrl(calc)}" target=_blank rel=noopener>Wiki calculator ↗</a></div>`;
 }
