@@ -264,7 +264,7 @@ const HIDE = { items: new Set(), secs: new Set() };
 const secKey = sec => /^uniques?$/i.test(sec) ? "Uniques" : sec;
 const isUni = sec => /^(uniques?|pre-roll)$/i.test(sec);
 let PINS = [], BOSSPAGES = new Set(), GUIDES = {}, KPHSET = {}, SHARESET = {}, ALTSET = {}, CLOG = {}, SHARE_C = {}, MODE = "avg", FETCHED = 0;
-let ICONS = {}, SIMGS = {};   // wiki file -> copy hosted with the site
+let ICONS = {}, INAMES = {}, SIMGS = {};   // wiki file -> copy hosted with the site
 let MAP = {}, P6 = {}, V24 = {}, LAST = {}, PC = {};
 let SRC = {}, BYPAGE = {};
 const PAGES = {};   // page -> { ready, notes, img: {ver: file}, loading }
@@ -579,7 +579,7 @@ function valueRows(s, fac) {
 // ---- rendering ----
 function icon(name, cls = "") {
   const m = MAP[name.toLowerCase()];
-  let file = m?.icon || name + ".png";
+  let file = m?.icon || INAMES[name.toLowerCase()] || name + ".png";
   if (name === "Coins") file = "Coins 10000.png";
   if (/^Clue scroll/.test(name)) file = name + ".png";
   return ICONS[file] ? `<img ${cls} src="${ICONS[file]}" alt="" loading=lazy>` : `<img ${cls} alt="" style="visibility:hidden">`;
@@ -813,7 +813,7 @@ async function load() {
     status("Loading…");
     const [w, p, log] = await Promise.all([getJSON("data/wiki.json"), getJSON("data/prices.json"), getJSON("data/clog.json").catch(() => ({}))]);
     BOSSPAGES = new Set([...w.bosses, ...EXTRA_BOSSES]);
-    ICONS = w.icons || {}; SIMGS = w.simgs || {}; CLOG = log;
+    ICONS = w.icons || {}; INAMES = w.inames || {}; SIMGS = w.simgs || {}; CLOG = log;
     MAP = {}; for (const [id, name, icon] of p.map) MAP[name.toLowerCase()] = { id, name, icon };
     P6 = p.h6; V24 = p.h24; LAST = p.latest; PC = {}; SHARE_C = {}; FETCHED = w.t;
     for (const k in PAGES) delete PAGES[k];
@@ -904,6 +904,9 @@ document.addEventListener("click", e => {
   if (by) { S.by = by.dataset.by; render(); return; }
   const u = e.target.closest("[data-unpin]");
   if (u) { PINS = PINS.filter(k => k !== u.dataset.unpin); render(); return; }
+  if (e.target.id === "more") { S.shown += 50; renderRank(); return; }
+  if (e.target.id === "showAll") { HIDE.items.clear(); HIDE.secs.clear(); render(); return; }
+  if (e.target.id === "resetSort") { S.sort = "ord"; S.dir = 1; render(); return; }
   if (e.target.closest("a, input")) return;
   const o = e.target.closest("[data-open]");
   if (o) { open(o.dataset.open, !!o.closest("#rank")); return; }
@@ -911,9 +914,6 @@ document.addEventListener("click", e => {
     PINS = PINS.includes(S.src) ? PINS.filter(k => k !== S.src) : [...PINS, S.src];
     loadPage(SRC[S.src].page); render(); return;
   }
-  if (e.target.id === "more") { S.shown += 50; renderRank(); return; }
-  if (e.target.id === "showAll") { HIDE.items.clear(); HIDE.secs.clear(); render(); return; }
-  if (e.target.id === "resetSort") { S.sort = "ord"; S.dir = 1; render(); return; }
   const th = e.target.closest("th[data-k]");
   if (th) { const k = th.dataset.k; S.dir = S.sort === k ? -S.dir : (k === "name" ? 1 : -1); S.sort = k; render(); return; }
   const rk = e.target.closest("th[data-rk]");

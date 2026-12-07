@@ -261,6 +261,25 @@ def sync_images(kind, files, cache, fetch, ext=None):
     return {f: p for f, p in idx.items() if f in set(files)}
 
 
+# inventory icon of every item (the GE mapping only knows tradeables; untradeables are named e.g. "Brimstone key 1.png")
+def item_images():
+    out, off = {}, 0
+    while True:
+        part = bucket(f"bucket('infobox_item').select('item_name','image').limit(5000).offset({off}).run()")
+        for b in part:
+            img = b.get("image") or []
+            if isinstance(img, str): img = [img]
+            if img and b.get("item_name"): out.setdefault(b["item_name"].lower(), img[0].replace("File:", "", 1))
+        if len(part) < 5000: return out
+        off += 5000
+
+
+# items the page's raid loot calculators add themselves (COX_UNI, TOB_NORM… in index.html), which aren't wiki drop rows
+def raid_items():
+    html = open(os.path.join(ROOT, "index.html"), encoding="utf-8").read()
+    return {n for arr in re.findall(r"const (?:COX|TOB|TOA)_[A-Z]+ = \[(.*?)\];", html, re.S) for n in re.findall(r'\["([^"]+)"', arr)}
+
+
 # Combat only (keep in step with COMBAT_CHESTS / NOT_COMBAT in index.html): no skilling, quest or minigame tables,
 # so the weekly run never reads their pages or images.
 COMBAT_CHESTS = {"Chest (Barrows)", "Reward Chest (The Gauntlet)", "Lunar Chest", "Rewards Chest (Fortis Colosseum)",
@@ -302,18 +321,22 @@ def main():
 
     mapping = get(PRICES)
     icon_of = {m["name"].lower(): m.get("icon") for m in mapping}
+    infobox = item_images()
     def icon_file(name):
         if name == "Coins": return "Coins 10000.png"
         if name.startswith("Clue scroll"): return name + ".png"
-        return icon_of.get(name.lower()) or name + ".png"
-    icon_files = {icon_file(r[4]) for r in rows if r[4] and (not only_bosses or r[1] in titles)}
+        return icon_of.get(name.lower()) or infobox.get(name.lower()) or name + ".png"
+    icon_files = {icon_file(r[4]) for r in rows if r[4] and (not only_bosses or r[1] in titles)} | {icon_file(n) for n in raid_items()}
     src_files = {f for t in titles for f in pages.get(t, {}).get("img", {}).values()} | set(RAID_IMAGES)
     icons = sync_images("i", icon_files, cache, fetch_icon)
+    # untradeables whose icon file isn't "<name>.png": tell the page which file to use
+    inames = {n.lower(): icon_file(n) for n in {r[4] for r in rows if r[4]} | raid_items()
+              if not icon_of.get(n.lower()) and icon_file(n) != n + ".png" and icon_file(n) in icons}
     simgs = sync_images("s", src_files, cache, fetch_src, ext=".webp")
 
     out = {"t": int(now * 1000), "rows": rows, "guides": guide_rows, "bosses": boss_list,
            "pages": {t: {"notes": p["notes"], "img": p["img"]} for t, p in pages.items() if t in by_page and (p["notes"] or p["img"])},
-           "icons": icons, "simgs": simgs}
+           "icons": icons, "inames": inames, "simgs": simgs}
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     json.dump(out, open(OUT, "w", encoding="utf-8"), separators=(",", ":"), ensure_ascii=False)
     log = {t: v for t, v in clog().items() if t in by_page}
