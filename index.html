@@ -217,7 +217,7 @@
 <div id="status">Loading…</div>
 
 <div id="pinwrap" hidden><div class="label"><span>Pinned</span><span></span></div><div class="bosses" id="pinned"></div></div>
-<div class="label"><span>Most profitable bosses <span class="seg sm" id="by"><button data-by="hr">gp / hr</button><button data-by="ev">gp / kill</button></span></span><span>Pin any monster from the list below to compare it</span></div>
+<div class="label"><span>Most profitable monsters <span class="seg sm" id="by"><button data-by="hr">gp / hr</button><button data-by="ev">gp / kill</button></span></span><span>Pin any monster from the list below to compare it</span></div>
 <div class="bosses" id="bosses"></div>
 
 <section class="detail">
@@ -587,7 +587,8 @@ function volCell(r) {
 }
 
 const EXTRA_BOSSES = ["Demonic gorilla", "Tormented Demon"];
-const isBoss = s => BOSSPAGES.has(s.page) && !/contract/i.test(s.ver);
+// ranked: every boss, plus any monster with an OSRS Wiki money making guide (araxytes, gargoyles, slayer monsters…)
+const isBoss = s => !/contract/i.test(s.ver) && (BOSSPAGES.has(s.page) || (s.type === "combat" || s.type === "reward") && !!GUIDES[s.page]?.length);
 function totals(src, s) {
   const k = kphOf(src, s.kph), t = srcTotals(src, k.fac);
   return { s: src, ...t, k, hr: t.ev * k.kph };
@@ -627,7 +628,7 @@ function renderCards(s) {
   $("pinwrap").hidden = !pins.length;
   $("pinned").innerHTML = cardsHtml(pins, s, true);
   const top = topBosses(6, s);
-  $("bosses").innerHTML = top.length ? cardsHtml(top, s, false) : `<div class=empty>Boss list unavailable.</div>`;
+  $("bosses").innerHTML = top.length ? cardsHtml(top, s, false) : `<div class=empty>Monster list unavailable.</div>`;
   // cards need their wiki page for the picture and the unique split; fetch any that aren't loaded yet
   const missing = [...new Set([...pins, ...top].map(r => r.s.page).filter(p => !PAGES[p]))];
   if (missing.length) Promise.all(missing.map(loadPage)).then(() => render());
@@ -706,7 +707,7 @@ function renderTypes() {
   const types = Object.keys(n).sort((a, b) => n[b] - n[a]);
   const nb = Object.values(SRC).filter(isBoss).length;
   if (S.type !== "all" && !n[S.type] && !(S.type === "bosses" && nb)) S.type = nb ? "bosses" : "all";
-  $("type").innerHTML = (nb ? `<option value=bosses>Bosses (${fmt(nb)})</option>` : "") + `<option value=all>All sources (${fmt(Object.keys(SRC).length)})</option>` +
+  $("type").innerHTML = (nb ? `<option value=bosses>Bosses & money makers (${fmt(nb)})</option>` : "") + `<option value=all>All sources (${fmt(Object.keys(SRC).length)})</option>` +
     types.map(t => `<option value="${esc(t)}" ${t === S.type ? "selected" : ""}>${esc(t[0].toUpperCase() + t.slice(1))} (${fmt(n[t])})</option>`).join("");
   $("type").value = S.type;
 }
