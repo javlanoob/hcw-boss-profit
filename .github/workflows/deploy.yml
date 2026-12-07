@@ -1,0 +1,64 @@
+# Builds the site so visitors never call the OSRS Wiki:
+#  - hourly: snapshot HCW prices, deploy
+#  - weekly (Monday): also refresh drop tables, guides and images from the wiki and commit them
+name: Build and deploy
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 * * * *"     # prices
+    - cron: "41 4 * * 1"     # wiki data
+  workflow_dispatch:
+    inputs:
+      wiki:
+        description: "Refresh wiki data too"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Refresh wiki data
+        if: github.event.schedule == '41 4 * * 1' || inputs.wiki
+        run: |
+          pip install pillow
+          python build/build_wiki.py
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/wiki.json build/cache.json img
+          git diff --cached --quiet || (git commit -m "Weekly wiki data refresh" && git push)
+
+      - name: Snapshot prices
+        run: python build/build_prices.py
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -186,6 +186,7 @@
   .kphrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 2px 0 12px; font-size: 13px; color: var(--muted); }
   .kphrow input, .kphrow select { font: inherit; color: var(--text); background: var(--card); border: 1px solid #3a3936; border-radius: 6px; padding: 4px 8px; }
   .kphrow input { width: 72px; }
+  .kphrow .sharel { margin-left: 8px; }
   .kphrow select { max-width: 340px; }
   .raidform { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin: 4px 0 10px; padding: 10px 12px; font-size: 13px; color: var(--muted);
     background: var(--card); border: 1px solid #2e2d2a; border-radius: 8px; }
@@ -244,22 +245,23 @@
 </section>
 
 <footer>
-  <p>Drop tables come from the <a href="https://oldschool.runescape.wiki/" target=_blank rel=noopener>OSRS Wiki</a> and are cached for a week. Prices come from the <a href="https://prices.runescape.wiki/osrs-hc" target=_blank rel=noopener>HCW price API</a>. Item names link to their HCW price page.</p>
+  <p>Drop tables, money making guides and images are copied from the <a href="https://oldschool.runescape.wiki/" target=_blank rel=noopener>OSRS Wiki</a> once a week, and prices from the <a href="https://prices.runescape.wiki/osrs-hc" target=_blank rel=noopener>HCW price API</a> once an hour, so using this site sends no traffic to the wiki. Wiki content and images are licensed <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/" target=_blank rel=noopener>CC BY-NC-SA 3.0</a>. Item names link to their HCW price page.</p>
   <p>Per kill = quantity × rarity × rolls × price. Ranges like 5–6 use the middle. Shared tables (rare drop table, gems, herbs, seeds) are included. Drops with no fixed rate ("Varies", "Rare") and untradeable items count as 0.</p>
   <p>Raids (Chambers of Xeric, Theatre of Blood, Tombs of Amascut) are calculated per raid from your points, team size and invocations, using the formulas of the OSRS Wiki loot calculators.</p>
-  <p>Hidden items apply everywhere. Hidden sections apply to monsters whose wiki page has been opened or pinned, because sections come from the page itself.</p>
+  <p>Group kills: when a wiki money making guide splits the loot (Nex, the Nightmare, Zalcano…), gp/kill and gp/hr show your share, worked out item by item from the guide's per-kill amounts (at Zalcano, say, everyone keeps their own crystal shards). Set your own share on any monster.</p>
+  <p>Hidden items and sections apply everywhere.</p>
   <p>Price colours: <span style="color:#ff9f43">orange</span> = last sale ≥25% above the 6h average, <span style="color:#5fa8ff">blue</span> = ≥25% below, <span style="color:#c9a050">gold sold/day</span> = expensive item that trades 5 or fewer times a day. Hover for details.</p>
 </footer>
 
 <script>
-const API = "https://prices.runescape.wiki/api/v2/osrs-hc";
 const WIKI = "https://oldschool.runescape.wiki";
-const SPIKE = 0.25, PAGE = 5000, CACHE_DAYS = 7, CACHE_KEY = "/drops-v1", GUIDE_KEY = "/mmg-v1";
+const SPIKE = 0.25;
 const S = { src: "", sort: "ord", dir: 1, q: "", type: "bosses", rsort: "hr", rdir: -1, shown: 30, by: "hr" };
 const HIDE = { items: new Set(), secs: new Set() };
 const secKey = sec => /^uniques?$/i.test(sec) ? "Uniques" : sec;
 const isUni = sec => /^(uniques?|pre-roll)$/i.test(sec);
-let PINS = [], BOSSPAGES = new Set(), GUIDES = {}, KPHSET = {}, MODE = "avg", FETCHED = 0;
+let PINS = [], BOSSPAGES = new Set(), GUIDES = {}, KPHSET = {}, SHARESET = {}, SHARE_C = {}, MODE = "avg", FETCHED = 0;
+let ICONS = {}, SIMGS = {};   // wiki file -> copy hosted with the site
 let MAP = {}, P6 = {}, V24 = {}, LAST = {}, PC = {};
 let SRC = {}, BYPAGE = {};
 const PAGES = {};   // page -> { ready, notes, img: {ver: file}, loading }
@@ -268,7 +270,6 @@ const $ = id => document.getElementById(id);
 const fmt = n => Math.round(n).toLocaleString("en-US");
 const short = n => Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(2) + "m" : Math.abs(n) >= 1e3 ? (n / 1e3).toFixed(1) + "k" : fmt(n);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const imgUrl = file => `${WIKI}/images/${encodeURIComponent(file.replace(/ /g, "_"))}`;
 const wikiUrl = page => `${WIKI}/w/${encodeURIComponent(page.replace(/ /g, "_"))}`;
 const status = html => { $("status").innerHTML = html; };
 
@@ -286,87 +287,63 @@ function parseRate(r) {
   return m && +m[2] ? +m[1] / +m[2] : null;
 }
 
-// ---- drop data (wiki bucket, all sources) ----
-async function fetchBucket(off) {
-  const q = `bucket('dropsline').select('page_name','drop_json').limit(${PAGE}).offset(${off}).run()`;
-  const j = await getJSON(`${WIKI}/api.php?action=bucket&format=json&origin=*&query=${encodeURIComponent(q)}`);
-  if (j.error) throw new Error(j.error);
-  return j.bucket || [];
-}
-function compact(b) {
-  const d = JSON.parse(b.drop_json);
-  return [d["Dropped from"] || b.page_name, b.page_name, d["Drop type"] || "other", parseInt(d["Drop level"]) || 0, d["Dropped item"] || "",
-          String(d["Drop Quantity"] ?? "1"), d["Quantity Low"] ?? null, d["Quantity High"] ?? null, String(d.Rarity || ""),
-          +d.Rolls || 1, String(d["Alt Rarity"] || ""), d.Approx ? 1 : 0];
-}
-async function loadAllDrops(force) {
-  let cache = null;
-  try { cache = await caches.open("hcw-drops"); } catch {}
-  if (cache && !force) {
-    const hit = await cache.match(CACHE_KEY);
-    if (hit) { const j = await hit.json(); if (Date.now() - j.t < CACHE_DAYS * 864e5 && j.rows?.length) return j; }
-  }
-  const rows = []; let off = 0, batch = 9, done = 0;
-  for (;;) {
-    const offs = Array.from({ length: batch }, (_, i) => off + i * PAGE);
-    const parts = await Promise.all(offs.map(o => fetchBucket(o).then(b => {
-      done++; status(`Downloading drop tables from the OSRS Wiki… ${done} / ${Math.max(done, 9)}`); return b;
-    })));
-    for (const p of parts) for (const b of p) rows.push(compact(b));
-    if (parts.some(p => p.length < PAGE)) break;
-    off += batch * PAGE; batch = 3;
-  }
-  const j = { t: Date.now(), rows };
-  if (cache) try { await cache.put(CACHE_KEY, new Response(JSON.stringify(j))); } catch {}
-  return j;
-}
-// ---- kills per hour from the wiki's money making guides ----
-async function loadGuides(force) {
-  let cache = null;
-  try { cache = await caches.open("hcw-drops"); } catch {}
-  if (cache && !force) {
-    const hit = await cache.match(GUIDE_KEY);
-    if (hit) { const j = await hit.json(); if (Date.now() - j.t < CACHE_DAYS * 864e5 && j.rows?.length) return j.rows; }
-  }
-  const q = "bucket('money_making_guide').select('page_name','json').limit(5000).run()";
-  const j = await getJSON(`${WIKI}/api.php?action=bucket&format=json&origin=*&query=${encodeURIComponent(q)}`);
-  const rows = [];
-  for (const b of j.bucket || []) {
-    try {
-      const d = JSON.parse(b.json), kph = +d.prices?.default_kph;
-      if (d.prices?.kph_text !== "Kills per hour" || !(kph > 0)) continue;
-      const links = [...String(d.activity || "").matchAll(/\[\[([^\]|#]+)/g)].map(m => m[1].trim());
-      rows.push([b.page_name, kph, links]);
-    } catch {}
-  }
-  if (cache) try { await cache.put(GUIDE_KEY, new Response(JSON.stringify({ t: Date.now(), rows }))); } catch {}
-  return rows;
-}
+// ---- data: weekly OSRS Wiki snapshot + hourly HCW price snapshot, built by GitHub Actions (build/) ----
 function indexGuides(rows) {
   GUIDES = {};
   const pages = {}; for (const p in BYPAGE) pages[p.toLowerCase()] = p;
   const ALIAS = { "barrows": "Chest (Barrows)", "the gauntlet": "Reward Chest (The Gauntlet)", "monkey": "Monkey (monster)",
                   "monks of zamorak": "Monk of Zamorak" };
-  for (const [title, kph, links] of rows) for (const l of /Rex only/.test(title) ? ["Dagannoth Rex"] : links) {
+  for (const [title, kph, links, outs] of rows) for (const l of /Rex only/.test(title) ? ["Dagannoth Rex"] : links) {
     const k = (ALIAS[l.toLowerCase()] || l).toLowerCase();
     const p = pages[k] || pages[k.replace(/ies$/, "y")] || pages[k.replace(/es$/, "")] || pages[k.replace(/s$/, "")];
-    if (p) { (GUIDES[p] ??= []).push({ title, kph, name: title.replace(/^Money making guide\//, "") }); break; }
+    if (p) { (GUIDES[p] ??= []).push({ title, kph, outs, name: title.replace(/^Money making guide\//, "") }); break; }
   }
 }
-// kills/hr for a source: your own number, else the chosen wiki guide, else the default
+// Your share of each kill's loot as the wiki guide counts it. Group kills split the loot, and not always evenly:
+// at Zalcano everyone gets their own crystal shards but only a cut of the table drops. So each item the guide lists
+// gets its own factor (guide amount per kill / full drop table amount per kill), and items it leaves out get the
+// value-weighted median of those. null = the guide counts the full drop table.
+function guideFactors(src, g) {
+  if (src.raid || !g?.outs?.length) return null;
+  const ck = src.key + "|" + g.title;
+  if (ck in SHARE_C) return SHARE_C[ck];
+  const e = {};
+  for (const r of src.rows) if (r.rate != null && r.qty != null) { const n = r.name.toLowerCase(); e[n] = (e[n] || 0) + r.qty * r.rate * r.rolls; }
+  const by = {}, pts = [], cap = x => x >= 0.9 ? 1 : Math.max(0.01, x);
+  for (const [name, q, v] of g.outs) {
+    const n = name.toLowerCase(), x = e[n]; if (!(x > 0)) continue;
+    by[n] = cap(q / x); pts.push([q / x, q * v]);
+  }
+  let def = 1;
+  if (pts.length) {
+    pts.sort((a, b) => a[0] - b[0]);
+    let acc = 0; const half = pts.reduce((a, p) => a + p[1], 0) / 2;
+    for (const p of pts) { acc += p[1]; if (acc >= half) { def = cap(p[0]); break; } }
+  }
+  return SHARE_C[ck] = def === 1 && Object.values(by).every(x => x === 1) ? null : { by, def };
+}
+// kills/hr for a source: your own number, else the chosen wiki guide, else the default; plus your loot share
 function kphOf(src, def, auto) {
   const g = /contract/i.test(src.ver) ? [] : GUIDES[src.page] || [], o = auto ? undefined : KPHSET[src.key];
-  if (o?.c) return { kph: o.c, how: "custom", g };
-  if (o === -1) return { kph: def, how: "default", g };
   const pref = src.raid ? src.raid.pref(g, RAIDCFG[src.raid.id]) : src.ver ? g.findIndex(x => x.name.toLowerCase().includes(src.ver.toLowerCase())) : -1;
-  const i = typeof o === "number" && g[o] ? o : Math.max(pref, 0);
-  return g[i] ? { kph: g[i].kph, how: "guide", guide: g[i], i, g } : { kph: def, how: "default", g };
+  const ai = Math.max(pref, 0), i = typeof o === "number" && g[o] ? o : ai;
+  let k;
+  if (o?.c) k = { kph: o.c, how: "custom", g, base: g[ai] };
+  else if (o === -1 || !g[i]) k = { kph: def, how: "default", g };
+  else k = { kph: g[i].kph, how: "guide", guide: g[i], i, g, base: g[i] };
+  const so = auto || src.raid ? undefined : SHARESET[src.key];
+  const gf = so ? null : guideFactors(src, k.base);
+  k.fac = so ? () => so / 100 : gf ? d => gf.by[d.name.toLowerCase()] ?? gf.def : null;
+  const full = k.fac && srcTotals(src).ev;
+  k.share = !k.fac ? 1 : full ? srcTotals(src, k.fac).ev / full : so ? so / 100 : gf.def;
+  k.shareHow = so ? "custom" : k.fac ? "guide" : "";
+  return k;
 }
 
 function indexDrops(rows) {
   SRC = {}; BYPAGE = {};
   rows.forEach((r, i) => {
-    const [key, page, type, lvl, item, qText, qLo, qHi, rar, rolls, alt, approx] = r;
+    const [key, page, type, lvl, item, qText, qLo, qHi, rar, rolls, alt, approx, sec] = r;
     let s = SRC[key];
     if (!s) {
       const k = key.indexOf("#");
@@ -375,61 +352,13 @@ function indexDrops(rows) {
     }
     if (!s.lvl && lvl) s.lvl = lvl;
     s.rows.push({ ord: s.rows.length, pi: i, name: item, qtyText: qText.replace(/\s*\(noted\)/i, ""), noted: /noted/i.test(qText),
-                  qty: qLo == null ? null : (qLo + (qHi ?? qLo)) / 2, rate: parseRate(rar), rateText: rar, rolls, alt, approx, sec: "" });
+                  qty: qLo == null ? null : (qLo + (qHi ?? qLo)) / 2, rate: parseRate(rar), rateText: rar, rolls, alt, approx, sec: sec || "" });
   });
 }
 
-// ---- wiki page: sections, notes, image ----
-const norm = s => s.toLowerCase().replace(/[^a-z0-9()]+/g, " ").trim();
-// Read sections from the rendered page: shared tables are already expanded there, so rows line up one to one.
-function pageRows(html, notes) {
-  const doc = new DOMParser().parseFromString(html, "text/html"), out = [];
-  let sec = "", seen = false;
-  for (const el of doc.querySelectorAll("h2, h3, h4, h5, table.item-drops, p")) {
-    if (/^H\d$/.test(el.tagName)) { sec = el.textContent.trim(); seen = false; continue; }
-    if (el.tagName === "P") {
-      const i = el.querySelector("i");
-      if (sec && !seen && !notes[sec] && i && i.textContent.trim() === el.textContent.trim()) notes[sec] = el.textContent.replace(/\[\w+\]/g, "").trim();
-      continue;
-    }
-    seen = true;
-    for (const td of el.querySelectorAll("td.item-col")) {
-      td.querySelectorAll("sup, .noted").forEach(x => x.remove());
-      out.push({ name: norm(td.textContent.replace(/\(noted\)|\(m\)/gi, "")), sec });
-    }
-  }
-  return out;
-}
-function align(page, hrows) {
-  const rows = (BYPAGE[page] || []).flatMap(s => s.rows).sort((a, b) => a.pi - b.pi);
-  let p = 0, cur = hrows[0]?.sec || "";
-  for (const r of rows) {
-    const name = norm(r.name);
-    let j = -1;
-    for (let i = p; i < hrows.length; i++) if (hrows[i].name === name) { j = i; break; }
-    if (j >= 0) { cur = hrows[j].sec; p = j + 1; }
-    r.sec = cur;
-  }
-}
-function loadPage(page) {
-  if (PAGES[page]) return PAGES[page].loading;
-  const P = PAGES[page] = { ready: false, notes: {}, img: {} };
-  P.loading = getJSON(`${WIKI}/api.php?action=parse&page=${encodeURIComponent(page)}&prop=wikitext|text&redirects=1&format=json&formatversion=2&origin=*`)
-    .then(j => {
-      const wt = j.parse?.wikitext || "";
-      const vers = {};
-      for (const m of wt.matchAll(/\|\s*version(\d*)\s*=\s*([^|\n}]+)/gi)) vers[m[1]] = m[2].trim();
-      for (const m of wt.matchAll(/\|\s*image(\d*)\s*=\s*\[\[File:([^\]|]+)/gi)) {
-        const v = vers[m[1]] ?? ""; P.img[v] ??= m[2].trim(); P.img[""] ??= m[2].trim();
-      }
-      const hrows = pageRows(j.parse?.text || "", P.notes);
-      if (hrows.length) align(page, hrows);
-      P.ready = true;
-    })
-    .catch(() => { P.ready = true; });
-  return P.loading;
-}
-const srcImg = s => { const P = PAGES[s.page]; return P && (P.img[s.ver] || P.img[""]); };
+// ---- page notes and images (from the snapshot) ----
+const loadPage = page => PAGES[page]?.loading || Promise.resolve();
+const srcImg = s => { const P = PAGES[s.page], f = P && (P.img[s.ver] || P.img[""]); return f && SIMGS[f]; };
 
 // ---- raids: loot depends on points / team / invocations, ported from the OSRS Wiki loot calculators ----
 // Calculator:Chambers of Xeric loot, Calculator:Theatre of Blood loot, Calculator:Tombs of Amascut loot
@@ -553,7 +482,8 @@ function buildRaids() {
     const s = SRC[R.key]; if (!s) continue;
     const { rows, notes } = R.build(RAIDCFG[R.id]);
     s.rows = rows.map((r, i) => ({ ...r, ord: i, pi: -1 }));
-    const P = PAGES[R.key] ??= { ready: true, img: { "": R.img }, loading: Promise.resolve() };
+    const P = PAGES[R.key] ??= { ready: true, loading: Promise.resolve() };
+    P.img = { "": R.img };
     P.notes = notes;
   }
   PC = {};
@@ -595,22 +525,22 @@ const rowEV = d => {
   const p = price(d.name).p;
   return p == null ? 0 : p * d.qty * d.rate * d.rolls;
 };
-function srcTotals(s) {
+function srcTotals(s, fac) {
   let ev = 0, uni = 0, top = null, topEv = 0;
   for (const d of s.rows) {
-    const v = rowEV(d); if (!v) continue;
+    const v = rowEV(d) * (fac ? fac(d) : 1); if (!v) continue;
     ev += v; if (isUni(d.sec)) uni += v;
     if (v > topEv) { topEv = v; top = d; }
   }
   return { ev, uni, common: ev - uni, top, topEv };
 }
-function valueRows(s) {
+function valueRows(s, fac) {
   return s.rows.map(d => {
     const r = { ...d, ...price(d.name) };
     r.unit = r.p;
     r.secOff = !!d.sec && HIDE.secs.has(secKey(d.sec));
     r.hidden = r.secOff || HIDE.items.has(d.name);
-    r.ev = rowEV(d);
+    r.ev = rowEV(d) * (fac ? fac(d) : 1);
     r.total = r.p == null || r.qty == null ? null : r.p * r.qty;
     return r;
   });
@@ -622,7 +552,7 @@ function icon(name, cls = "") {
   let file = m?.icon || name + ".png";
   if (name === "Coins") file = "Coins 10000.png";
   if (/^Clue scroll/.test(name)) file = name + ".png";
-  return `<img ${cls} src="${imgUrl(file)}" alt="" onerror="this.style.visibility='hidden'">`;
+  return ICONS[file] ? `<img ${cls} src="${ICONS[file]}" alt="" loading=lazy>` : `<img ${cls} alt="" style="visibility:hidden">`;
 }
 function link(r) {
   const id = MAP[r.name.toLowerCase()]?.id;
@@ -659,14 +589,17 @@ function volCell(r) {
 const EXTRA_BOSSES = ["Demonic gorilla", "Tormented Demon"];
 const isBoss = s => BOSSPAGES.has(s.page) && !/contract/i.test(s.ver);
 function totals(src, s) {
-  const t = srcTotals(src), k = kphOf(src, s.kph);
+  const k = kphOf(src, s.kph), t = srcTotals(src, k.fac);
   return { s: src, ...t, k, hr: t.ev * k.kph };
 }
 function topBosses(n, s = settings()) {
   return Object.values(SRC).filter(x => isBoss(x) && !PINS.includes(x.key))
     .map(x => totals(x, s)).sort((a, b) => b[S.by] - a[S.by]).slice(0, n);
 }
-const kphNote = k => k.how === "guide" ? `${k.kph} kills/hr from the wiki guide "${k.guide.name}"` : k.how === "custom" ? `${k.kph} kills/hr (your number)` : `${k.kph} kills/hr (default: no wiki guide)`;
+const kphNote = k => (k.how === "guide" ? `${k.kph} kills/hr from the wiki guide "${k.guide.name}"` : k.how === "custom" ? `${k.kph} kills/hr (your number)` : `${k.kph} kills/hr (default: no wiki guide)`) +
+  (k.share < 0.995 ? `. You get ${pct(k.share)} of each kill's loot value (${k.shareHow === "custom" ? "your number" : "as the wiki guide counts it for a group kill"})` : "");
+const pct = f => +(f * 100).toFixed(f < 0.1 ? 1 : 0) + "%";
+const shareTag = k => k.share < 0.995 ? ` · <span class="kn ${k.shareHow}">${pct(k.share)} share</span>` : "";
 function cardsHtml(res, s, pinned) {
   const best = Math.max(...res.map(r => r[S.by]));
   return res.map((r, i) => {
@@ -677,13 +610,13 @@ function cardsHtml(res, s, pinned) {
     const badge = pinned ? (res.length > 1 && r[S.by] === best && r.ev > 0 ? '<span class=badge>Best</span>' : "") : `<span class=place>#${i + 1}</span>`;
     return `<div class="boss ${r.s.key === S.src ? "on" : ""}" role=button tabindex=0 data-open="${esc(r.s.key)}">
       ${pinned ? `<button class=x data-unpin="${esc(r.s.key)}" title="Unpin" aria-label="Unpin ${esc(r.s.key)}">×</button>` : ""}
-      ${img ? `<img class=npc src="${imgUrl(img)}" alt="" onerror="this.style.visibility='hidden'">` : ""}
+      ${img ? `<img class=npc src="${img}" alt="" onerror="this.style.visibility='hidden'">` : ""}
       <div class=bname>${pinned ? "" : badge}<span>${srcName(r.s)}</span>${pinned ? badge : ""}</div>
       ${S.by === "hr"
         ? `<div class=big>${short(r.hr)}<small>gp / hr</small></div>
-      <div class=hr title="${esc(kphNote(r.k))}"><b>${short(r.ev)}</b> gp / ${r.s.raid ? "raid" : "kill"} · <span class="kn ${r.k.how}">${r.k.kph} ${r.s.raid ? "raids" : "kills"}/hr</span></div>`
+      <div class=hr title="${esc(kphNote(r.k))}"><b>${short(r.ev)}</b> gp / ${r.s.raid ? "raid" : "kill"} · <span class="kn ${r.k.how}">${r.k.kph} ${r.s.raid ? "raids" : "kills"}/hr</span>${shareTag(r.k)}</div>`
         : `<div class=big>${short(r.ev)}<small>gp / ${r.s.raid ? "raid" : "kill"}</small></div>
-      <div class=hr title="${esc(kphNote(r.k))}"><b>${short(r.hr)}</b> gp / hr · <span class="kn ${r.k.how}">${r.k.kph} ${r.s.raid ? "raids" : "kills"}/hr</span></div>`}
+      <div class=hr title="${esc(kphNote(r.k))}"><b>${short(r.hr)}</b> gp / hr · <span class="kn ${r.k.how}">${r.k.kph} ${r.s.raid ? "raids" : "kills"}/hr</span>${shareTag(r.k)}</div>`}
       ${r.uni ? `<div class=split><div class=u style="width:${u}%"></div><div class=n style="width:${100 - u}%"></div></div>` : ""}
       ${leg}
     </div>`;
@@ -702,19 +635,18 @@ function renderCards(s) {
 
 function renderDetail(s) {
   const src = SRC[S.src]; if (!src) return;
-  const rows = valueRows(src), t = srcTotals(src), P = PAGES[src.page];
+  const k = kphOf(src, s.kph), t = srcTotals(src, k.fac), P = PAGES[src.page], rows = valueRows(src, k.fac);
   const timg = srcImg(src);
-  $("bossTitle").innerHTML = (timg ? `<img class=timg src="${imgUrl(timg)}" alt="" onerror="this.remove()">` : "") + `<a href="${wikiUrl(src.page)}" target=_blank rel=noopener title="Open on the OSRS Wiki">${srcName(src)}</a>`;
+  $("bossTitle").innerHTML = (timg ? `<img class=timg src="${timg}" alt="" onerror="this.remove()">` : "") + `<a href="${wikiUrl(src.page)}" target=_blank rel=noopener title="Open on the OSRS Wiki">${srcName(src)}</a>`;
   const pinned = PINS.includes(src.key);
   $("pin").textContent = pinned ? "Pinned ✓" : "Pin";
   $("pin").classList.toggle("on", pinned);
-  const uniRate = rows.filter(r => isUni(r.sec) && r.rate).reduce((a, r) => a + r.rate * r.rolls, 0);
+  const uniRate = rows.filter(r => isUni(r.sec) && r.rate).reduce((a, r) => a + r.rate * r.rolls * (k.fac ? k.fac(r) : 1), 0);
   const stat = (k, v, title = "") => `<div class=stat ${title ? `title="${title}"` : ""}><div class=k>${k}</div><div class=v>${v}</div></div>`;
-  const k = kphOf(src, s.kph);
   $("stats").innerHTML = stat("Per kill", fmt(t.ev)) + stat("Per hour", short(t.ev * k.kph), esc(kphNote(k))) +
     (src.lvl ? stat(src.type === "combat" ? "Combat" : "Level", src.lvl) : "") +
     (uniRate ? stat("Uniques", t.ev ? Math.round(t.uni / t.ev * 100) + "%" : "0%", "Share of loot value from the unique table") +
-               stat("Unique every", `~${(1 / uniRate / k.kph).toFixed(1)} h`, `1/${(1 / uniRate).toFixed(1)} per kill at ${k.kph} kills/hr`) : "");
+               stat("Unique every", `~${(1 / uniRate / k.kph).toFixed(1)} h`, `1/${(1 / uniRate).toFixed(1)} per kill for you at ${k.kph} kills/hr`) : "");
   const opts = k.g.map((g, i) => `<option value=${i} ${k.how === "guide" && k.i === i ? "selected" : ""}>${esc(g.name)} · ${g.kph}/hr</option>`).join("") +
     `<option value=def ${k.how === "default" ? "selected" : ""}>Default · ${s.kph}/hr</option>` + (k.how === "custom" ? `<option value=custom selected>Your number</option>` : "");
   const up = t.ev ? t.uni / t.ev * 100 : 0;
@@ -724,7 +656,8 @@ function renderDetail(s) {
   $("kphrow").innerHTML = `<label for=kphNum>Kills / hour</label><input type=number id=kphNum min=0.1 max=5000 step=any value="${k.kph}" title="Type your own kills per hour">
     <select id=kphSel aria-label="Kills per hour source">${opts}</select>` +
     (k.how === "guide" ? `<a href="${wikiUrl(k.guide.title)}" target=_blank rel=noopener>Wiki guide ↗</a>` :
-     k.how === "default" ? `<span class=muted>No wiki money making guide for this monster</span>` : "");
+     k.how === "default" ? `<span class=muted>No wiki money making guide for this monster</span>` : "") +
+    (src.raid ? "" : `<label for=shareNum class=sharel title="How much of each kill's loot is yours. Group kills split the loot.">Your loot share</label><input type=number id=shareNum min=1 max=100 step=any value="${+(k.share * 100).toFixed(1)}"><span class=muted>%${k.shareHow === "guide" ? " · from the wiki guide, item by item" : k.shareHow === "custom" ? " · your number" : ""}</span>`);
   $("dnote").textContent = P?.ready === false ? "Loading sections from the wiki…" :
     "Toggle an item or section to leave it out of gp/kill (applies everywhere). Click a column to sort.";
 
@@ -797,7 +730,7 @@ function renderRank() {
   let html = `<thead><tr><th></th>${th("Source", "name", "l")}${th("Level", "lvl")}${all ? "<th class=l>Type</th>" : ""}
     ${anyHit ? th("Matching drop", "hit", "l") : "<th class=l>Top drop</th>"}${th("gp / kill", "ev")}${th("Kills / hr", "kph")}${th("gp / hr", "hr")}</tr></thead><tbody>`;
   html += list.slice(0, S.shown).map((r, i) => {
-    const d = r.hit || r.top, v = d ? rowEV(d) : 0;
+    const d = r.hit || r.top, v = d ? rowEV(d) * (r.k.fac ? r.k.fac(d) : 1) : 0;
     const drop = d ? `<div class=topd>${icon(d.name)}<span class="${r.hit ? "hit" : ""}">${esc(d.name)}</span>
         <small>${r.hit ? (d.rate == null ? esc(d.rateText) : rateStr(d.rate)) + (v ? " · " + short(v) : "") : r.ev ? Math.round(v / r.ev * 100) + "%" : ""}</small></div>` : `<span class=muted>—</span>`;
     return `<tr data-open="${esc(r.s.key)}" class="${r.s.key === S.src ? "on" : ""}"><td class=rk>${i + 1}</td>
@@ -817,7 +750,7 @@ function save() {
   const s = settings();
   localStorage.setItem("wildyboss", JSON.stringify({ kph: s.kph, mode: s.mode, boss: S.src, sort: S.sort, dir: S.dir, pins: PINS, type: S.type, v: 2 }));
   localStorage.setItem("wildyraid", JSON.stringify(RAIDCFG));
-  localStorage.setItem("wildykph", JSON.stringify({ set: KPHSET, by: S.by }));
+  localStorage.setItem("wildykph", JSON.stringify({ set: KPHSET, by: S.by, share: SHARESET }));
   localStorage.setItem("wildyhide", JSON.stringify({ items: [...HIDE.items], secs: [...HIDE.secs], ws: 1 }));
 }
 function render() {
@@ -839,37 +772,31 @@ function open(key, scroll) {
 }
 
 // ---- load ----
-async function load(force) {
+async function load() {
   try {
-    status(force ? "Refreshing drop tables…" : "Loading…");
-    const pricesP = Promise.all([`${API}/mapping`, `${API}/6h`, `${API}/24h`, `${API}/latest`].map(getJSON));
-    const bossP = getJSON(`${WIKI}/api.php?action=query&list=categorymembers&cmtitle=Category:Bosses&cmlimit=500&cmnamespace=0&format=json&formatversion=2&origin=*`)
-      .then(j => j.query.categorymembers.map(m => m.title)).catch(() => []);
-    const guideP = loadGuides(force).catch(() => []);
-    const [[map, p6, v24, last], drops, bosses, guides] = await Promise.all([pricesP, loadAllDrops(force), bossP, guideP]);
-    BOSSPAGES = new Set([...bosses, ...EXTRA_BOSSES]);
-    MAP = {}; for (const m of map) MAP[m.name.toLowerCase()] = m;
-    P6 = p6.data; V24 = v24.data; LAST = last.data; PC = {}; FETCHED = drops.t;
+    status("Loading…");
+    const [w, p] = await Promise.all([getJSON("data/wiki.json"), getJSON("data/prices.json")]);
+    BOSSPAGES = new Set([...w.bosses, ...EXTRA_BOSSES]);
+    ICONS = w.icons || {}; SIMGS = w.simgs || {};
+    MAP = {}; for (const [id, name, icon] of p.map) MAP[name.toLowerCase()] = { id, name, icon };
+    P6 = p.h6; V24 = p.h24; LAST = p.latest; PC = {}; SHARE_C = {}; FETCHED = w.t;
     for (const k in PAGES) delete PAGES[k];
-    indexDrops(drops.rows);
+    indexDrops(w.rows);
+    for (const page in BYPAGE) { const x = w.pages[page] || {}; PAGES[page] = { ready: true, notes: x.notes || {}, img: x.img || {}, loading: Promise.resolve() }; }
     addRaids();
-    indexGuides(guides);
+    indexGuides(w.guides);
     PINS = PINS.filter(k => SRC[k]);
     let hash = decodeURIComponent(location.hash.slice(1));
     if (!SRC[hash] && BYPAGE[hash]) hash = BYPAGE[hash][0].key;
     if (SRC[hash]) S.src = hash;
     renderTypes();
     if (!SRC[S.src]) S.src = topBosses(1)[0]?.s.key || PINS[0] || Object.keys(SRC)[0];
-    const t = new Date(p6.timestamp * 1000), hm = d => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const t = new Date(p.fetched), hm = d => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const fd = new Date(FETCHED);
-    status(`Prices updated ${hm(t)} · ${fmt(Object.keys(SRC).length)} drop sources from the OSRS Wiki, fetched ${fd.toLocaleDateString([], { month: "short", day: "numeric" })} ${hm(fd)} · <a id=refresh>Refresh</a>`);
-    render();
-    const by = S.by; S.by = by === "hr" ? "ev" : "hr"; const other = topBosses(6).map(r => r.s.key); S.by = by;
-    const pages = [...new Set([...PINS, S.src, ...topBosses(9).map(r => r.s.key), ...other].map(k => SRC[k].page))];
-    await Promise.all(pages.map(loadPage));
+    status(`Prices updated ${hm(t)} · ${fmt(Object.keys(SRC).length)} drop sources from the OSRS Wiki, copied ${fd.toLocaleDateString([], { month: "short", day: "numeric" })}`);
     render();
   } catch (e) {
-    status(`<span class=err>Couldn't load data: ${esc(e.message)}</span> · <a id=refresh>Try again</a>`);
+    status(`<span class=err>Couldn't load data: ${esc(e.message)}</span> · <a href="">Try again</a>`);
   }
 }
 
@@ -887,6 +814,7 @@ try {
   for (const k in RAIDCFG) Object.assign(RAIDCFG[k], rc[k] || {});
   const kp = JSON.parse(localStorage.getItem("wildykph") || "{}");
   if (kp.set) KPHSET = kp.set;
+  if (kp.share) SHARESET = kp.share;
   if (kp.by === "ev") S.by = "ev";
   const h = JSON.parse(localStorage.getItem("wildyhide") || "{}");
   (h.items || []).forEach(x => HIDE.items.add(x)); (h.secs || []).forEach(x => HIDE.secs.add(x));
@@ -910,6 +838,11 @@ document.addEventListener("change", e => {
     if (t.value !== "def" && t.value !== "custom" && +t.value === kphOf({ ...SRC[S.src] }, 0, true).i) delete KPHSET[S.src];
     render(); return;
   }
+  if (t.id === "shareNum") {
+    const v = +t.value; delete SHARESET[S.src];
+    if (v > 0 && v <= 100 && Math.abs(v / 100 - kphOf(SRC[S.src], settings().kph).share) > 1e-4) SHARESET[S.src] = v;
+    render(); return;
+  }
   if (t.id === "kphNum") {
     const v = +t.value, k = kphOf({ ...SRC[S.src] }, settings().kph);
     if (v > 0 && v !== k.kph) KPHSET[S.src] = { c: v };
@@ -922,7 +855,6 @@ document.addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target.matches?.(".boss[data-open]")) open(e.target.dataset.open);
 });
 document.addEventListener("click", e => {
-  if (e.target.id === "refresh") { load(true); return; }
   if (!ready()) return;
   const m = e.target.closest("[data-mode]");
   if (m) { MODE = m.dataset.mode; PC = {}; render(); return; }
