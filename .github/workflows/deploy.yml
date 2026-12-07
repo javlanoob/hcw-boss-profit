@@ -1,5 +1,5 @@
 # Builds the site so visitors never call the OSRS Wiki:
-#  - hourly: snapshot HCW prices, deploy
+#  - every 20 min: snapshot HCW prices, deploy
 #  - weekly (Monday): also refresh drop tables, guides and images from the wiki and commit them
 name: Build and deploy
 
@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "23 * * * *"     # prices
+    - cron: "8,28,48 * * * *"   # prices, every 20 min
     - cron: "41 4 * * 1"     # wiki data
   workflow_dispatch:
     inputs:
