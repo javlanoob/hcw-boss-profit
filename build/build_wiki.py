@@ -277,7 +277,8 @@ def item_images():
 # items the page's raid loot calculators add themselves (COX_UNI, TOB_NORM… in index.html), which aren't wiki drop rows
 def raid_items():
     html = open(os.path.join(ROOT, "index.html"), encoding="utf-8").read()
-    return {n for arr in re.findall(r"const (?:COX|TOB|TOA)_[A-Z]+ = \[(.*?)\];", html, re.S) for n in re.findall(r'\["([^"]+)"', arr)}
+    arrs = re.findall(r"const (?:(?:COX|TOB|TOA)_[A-Z]+|U) = \[(.*?)\];", html, re.S)
+    return {n for arr in arrs for n in re.findall(r'\["([^"]+)"', arr)} | set(re.findall(r'raidRow\("[^"]+", "([^"]+)"', html))
 
 
 # Combat only (keep in step with COMBAT_CHESTS / NOT_COMBAT in index.html): no skilling, quest or minigame tables,

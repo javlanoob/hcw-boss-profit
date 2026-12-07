@@ -306,8 +306,12 @@ function indexGuides(rows) {
 // at Zalcano everyone gets their own crystal shards but only a cut of the table drops. So each item the guide lists
 // gets its own factor (guide amount per kill / full drop table amount per kill), and items it leaves out get the
 // value-weighted median of those. null = the guide counts the full drop table.
+// Only for group fights: a solo guide's numbers can sit below the drop table for other reasons (averaged over
+// two monster levels, only some of the loot picked up), and that isn't a share of the loot.
+const GROUP_PAGES = new Set(["Nex", "The Nightmare", "Phosani's Nightmare", "Eldric the Ice King", "Branda the Fire Queen"]);
+const groupGuide = (src, g) => GROUP_PAGES.has(src.page) && !/take pages/i.test(src.ver || "") || /\b(team|duo|trio|group|mass|[2-9][- ]?man)\b/i.test(g.name);
 function guideFactors(src, g) {
-  if (src.raid || !g?.outs?.length) return null;
+  if (src.raid || !g?.outs?.length || !groupGuide(src, g)) return null;
   const ck = src.key + "|" + g.title + "|" + !!src.rows.altOn;
   if (ck in SHARE_C) return SHARE_C[ck];
   const e = {};
