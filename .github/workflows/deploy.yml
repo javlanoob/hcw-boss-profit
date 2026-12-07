@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "17 * * * *"   # prices, hourly
+    - cron: "0 * * * *"   # prices, hourly
     - cron: "41 4 * * 1"     # wiki data
   workflow_dispatch:
     inputs:
