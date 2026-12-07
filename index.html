@@ -236,7 +236,7 @@
 
 <section class="browse" id="browse">
   <div class="dhead">
-    <h2>All drop sources</h2><span class="muted" id="rankCount"></span>
+    <h2>All monsters</h2><span class="muted" id="rankCount"></span>
     <div class="filters">
       <input type="search" id="q" placeholder="Search monster or item…" autocomplete="off" aria-label="Search monster or item">
       <select id="type" aria-label="Drop type"></select>
@@ -342,10 +342,17 @@ function kphOf(src, def, auto) {
   return k;
 }
 
+// Combat only: monsters, raids, and the reward chests you earn by fighting. No skilling, quests or minigames.
+const COMBAT_CHESTS = new Set(["Chest (Barrows)", "Reward Chest (The Gauntlet)", "Lunar Chest", "Rewards Chest (Fortis Colosseum)",
+  "Yama", "Unsired", "Brimstone chest", "Larran's big chest", "Larran's small chest", "Zombie Pirate's Locker",
+  "Chest (Obor's lair)", "Chest (Bryophyta's lair)"]);
+const NOT_COMBAT = new Set(["Zalcano"]);   // skilling bosses the wiki files under combat
+const isCombat = (type, page) => !NOT_COMBAT.has(page) && (type === "combat" || type === "raid" || COMBAT_CHESTS.has(page));
 function indexDrops(rows) {
   SRC = {}; BYPAGE = {};
   rows.forEach((r, i) => {
     const [key, page, type, lvl, item, qText, qLo, qHi, rar, rolls, alt, approx, sec] = r;
+    if (!isCombat(type, page)) return;
     let s = SRC[key];
     if (!s) {
       const k = key.indexOf("#");
@@ -590,7 +597,7 @@ function volCell(r) {
 
 const EXTRA_BOSSES = ["Demonic gorilla", "Tormented Demon"];
 // ranked: every boss, plus any monster with an OSRS Wiki money making guide (araxytes, gargoyles, slayer monsters…)
-const isBoss = s => !/contract/i.test(s.ver) && (BOSSPAGES.has(s.page) || (s.type === "combat" || s.type === "reward") && !!GUIDES[s.page]?.length);
+const isBoss = s => !/contract/i.test(s.ver) && (BOSSPAGES.has(s.page) || !!GUIDES[s.page]?.length);
 function totals(src, s) {
   const k = kphOf(src, s.kph), t = srcTotals(src, k.fac);
   return { s: src, ...t, k, hr: t.ev * k.kph };
@@ -703,14 +710,15 @@ function renderDetail(s) {
   $("resetSort").hidden = S.sort === "ord";
 }
 
+const TYPE_NAME = { combat: "Monsters", raid: "Raids", reward: "Boss chests" };
 function renderTypes() {
   const n = {};
   for (const s of Object.values(SRC)) n[s.type] = (n[s.type] || 0) + 1;
   const types = Object.keys(n).sort((a, b) => n[b] - n[a]);
   const nb = Object.values(SRC).filter(isBoss).length;
   if (S.type !== "all" && !n[S.type] && !(S.type === "bosses" && nb)) S.type = nb ? "bosses" : "all";
-  $("type").innerHTML = (nb ? `<option value=bosses>Bosses & money makers (${fmt(nb)})</option>` : "") + `<option value=all>All sources (${fmt(Object.keys(SRC).length)})</option>` +
-    types.map(t => `<option value="${esc(t)}" ${t === S.type ? "selected" : ""}>${esc(t[0].toUpperCase() + t.slice(1))} (${fmt(n[t])})</option>`).join("");
+  $("type").innerHTML = (nb ? `<option value=bosses>Bosses & money makers (${fmt(nb)})</option>` : "") + `<option value=all>All monsters (${fmt(Object.keys(SRC).length)})</option>` +
+    types.map(t => `<option value="${esc(t)}" ${t === S.type ? "selected" : ""}>${esc(TYPE_NAME[t] || t[0].toUpperCase() + t.slice(1))} (${fmt(n[t])})</option>`).join("");
   $("type").value = S.type;
 }
 
@@ -796,7 +804,7 @@ async function load() {
     if (!SRC[S.src]) S.src = topBosses(1)[0]?.s.key || PINS[0] || Object.keys(SRC)[0];
     const t = new Date(p.fetched), hm = d => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const fd = new Date(FETCHED);
-    status(`Prices updated ${hm(t)} · ${fmt(Object.keys(SRC).length)} drop sources from the OSRS Wiki, copied ${fd.toLocaleDateString([], { month: "short", day: "numeric" })}`);
+    status(`Prices updated ${hm(t)} · ${fmt(Object.keys(SRC).length)} monsters and chests from the OSRS Wiki, copied ${fd.toLocaleDateString([], { month: "short", day: "numeric" })}`);
     render();
   } catch (e) {
     status(`<span class=err>Couldn't load data: ${esc(e.message)}</span> · <a href="">Try again</a>`);

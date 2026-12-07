@@ -251,12 +251,22 @@ def sync_images(kind, files, cache, fetch, ext=None):
     return {f: p for f, p in idx.items() if f in set(files)}
 
 
+# Combat only (keep in step with COMBAT_CHESTS / NOT_COMBAT in index.html): no skilling, quest or minigame tables,
+# so the weekly run never reads their pages or images.
+COMBAT_CHESTS = {"Chest (Barrows)", "Reward Chest (The Gauntlet)", "Lunar Chest", "Rewards Chest (Fortis Colosseum)",
+                 "Yama", "Unsired", "Brimstone chest", "Larran's big chest", "Larran's small chest", "Zombie Pirate's Locker",
+                 "Chest (Obor's lair)", "Chest (Bryophyta's lair)"}
+NOT_COMBAT = {"Zalcano"}
+def is_combat(typ, page):
+    return page not in NOT_COMBAT and (typ in ("combat", "raid") or page in COMBAT_CHESTS)
+
+
 def main():
     only_bosses = "--bosses" in sys.argv
     cache = json.load(open(CACHE, encoding="utf-8")) if os.path.exists(CACHE) else {}
     pages = cache.setdefault("pages", {})
 
-    rows = all_drops()
+    rows = [r for r in all_drops() if is_combat(r[2], r[1])]
     boss_list = sorted(set(bosses()) | set(EXTRA_BOSSES))
     guide_rows = guides()
     print(f"{len(boss_list)} bosses, {len(guide_rows)} guides", flush=True)
@@ -287,7 +297,6 @@ def main():
         if name.startswith("Clue scroll"): return name + ".png"
         return icon_of.get(name.lower()) or name + ".png"
     icon_files = {icon_file(r[4]) for r in rows if r[4] and (not only_bosses or r[1] in titles)}
-    if not only_bosses: icon_files |= {m["icon"] for m in mapping if m.get("icon")}
     src_files = {f for t in titles for f in pages.get(t, {}).get("img", {}).values()} | set(RAID_IMAGES)
     icons = sync_images("i", icon_files, cache, fetch_icon)
     simgs = sync_images("s", src_files, cache, fetch_src, ext=".webp")
