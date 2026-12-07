@@ -23,6 +23,7 @@
   /* header */
   header { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; }
   h1 { font-size: 24px; margin: 0; font-weight: 700; letter-spacing: -.2px; }
+  h1 a { color: inherit; text-decoration: none; }
   header p { margin: 2px 0 0; color: var(--muted); }
   .controls { display: flex; gap: 14px; align-items: flex-end; }
   .controls label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
@@ -203,7 +204,7 @@
 <body>
 <header>
   <div>
-    <h1>HCW boss profit</h1>
+    <h1><a href="./" id=home title="Back to the start page">HCW boss profit</a></h1>
     <p>Average loot per kill at Hardcore world prices</p>
   </div>
   <div class="controls">
@@ -863,6 +864,15 @@ try {
 } catch {}
 
 const ready = () => Object.keys(SRC).length > 0;
+// the title: back to the start page (top boss, no search), settings and pins kept
+$("home").addEventListener("click", e => {
+  if (!ready() || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  S.q = $("q").value = ""; S.shown = 30; if (S.rsort === "hit") S.rsort = "ev", S.rdir = -1;
+  open(topBosses(1)[0]?.s.key || PINS[0] || Object.keys(SRC)[0]);
+  history.replaceState(null, "", location.pathname);
+  scrollTo(0, 0);
+});
 window.addEventListener("hashchange", () => { const k = decodeURIComponent(location.hash.slice(1)); if (ready() && SRC[k] && k !== S.src) open(k); });
 $("kph").addEventListener("input", () => ready() && render());
 $("q").addEventListener("input", e => { S.q = e.target.value; S.shown = 30; if (!S.q) { S.rsort === "hit" && (S.rsort = "ev", S.rdir = -1); } ready() && renderRank(); });
